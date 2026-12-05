@@ -343,10 +343,19 @@ VISUAL_CSS = """
     overflow-x:hidden; overflow-y:auto;
     transition:width .16s ease, box-shadow .16s ease;
   }
-  /* `focus-within` as well as hover, so the rail is reachable by keyboard on a
-     machine with no pointer at all. */
-  .si-rail:hover .si-rail-inner,
-  .si-rail:focus-within .si-rail-inner {
+  /* Keyboard focus opens it as well as hover, so the rail is reachable on a
+     machine with no pointer at all. `:focus-visible`, not `:focus-within`: a
+     mouse click leaves the clicked tab focused, and `:focus-within` then held
+     the rail open over the page until something else was clicked.
+
+     The `:has()` rules are kept apart from the `:hover` ones on purpose: a
+     browser without `:has()` drops the whole selector list it appears in, and
+     must still get the hover behaviour. */
+  .si-rail:hover .si-rail-inner {
+    width:var(--si-rail-open); z-index:15;
+    box-shadow:6px 0 22px rgba(0,0,0,.11);
+  }
+  .si-rail:has(:focus-visible) .si-rail-inner {
     width:var(--si-rail-open); z-index:15;
     box-shadow:6px 0 22px rgba(0,0,0,.11);
   }
@@ -365,23 +374,28 @@ VISUAL_CSS = """
   }
   .si-rail-inner .si-rail-label { font-size:11.5px; }
   .si-rail-inner button > .num { display:none; }
-  .si-rail:hover .si-rail-inner button,
-  .si-rail:focus-within .si-rail-inner button {
+  .si-rail:hover .si-rail-inner button {
     padding-left:10px !important; padding-right:10px !important; gap:9px !important;
   }
-  .si-rail:hover .si-rail-inner .si-rail-label,
-  .si-rail:focus-within .si-rail-inner .si-rail-label { font-size:13px; }
-  .si-rail:hover .si-rail-inner button > .num,
-  .si-rail:focus-within .si-rail-inner button > .num { display:inline; }
+  .si-rail:has(:focus-visible) .si-rail-inner button {
+    padding-left:10px !important; padding-right:10px !important; gap:9px !important;
+  }
+  .si-rail:hover .si-rail-inner .si-rail-label { font-size:13px; }
+  .si-rail:has(:focus-visible) .si-rail-inner .si-rail-label { font-size:13px; }
+  .si-rail:hover .si-rail-inner button > .num { display:inline; }
+  .si-rail:has(:focus-visible) .si-rail-inner button > .num { display:inline; }
   /* The legend needs the full width to read, so it fades in with the rail. It
      keeps its space while hidden -- collapsing it too would move the items
      under the pointer as the rail opened. */
   .si-rail-legend { opacity:0; pointer-events:none; transition:opacity .14s ease; }
-  .si-rail:hover .si-rail-legend,
-  .si-rail:focus-within .si-rail-legend { opacity:1; pointer-events:auto; }
-  @media (max-width:760px) {
-    /* A touch screen has no hover to expand with, so nothing collapses. */
+  .si-rail:hover .si-rail-legend { opacity:1; pointer-events:auto; }
+  .si-rail:has(:focus-visible) .si-rail-legend { opacity:1; pointer-events:auto; }
+  @media (max-width:760px), (min-width:1400px) {
+    /* Nothing collapses on a touch screen, which has no hover to expand with,
+       nor on a wide one, where the full rail costs nothing: it takes its own
+       place in the row there and never covers the page. */
     .si-rail, .si-rail-inner { width:var(--si-rail-open); }
+    .si-rail-inner { box-shadow:none !important; }
     .si-rail-legend { opacity:1; pointer-events:auto; }
     .si-rail-inner button {
       padding-left:10px !important; padding-right:10px !important; gap:9px !important;
