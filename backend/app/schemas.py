@@ -11,12 +11,19 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 DeviceKind = Literal["Edge", "Fog", "Cloud", "Custom"]
 AuthMethod = Literal["key", "password"]
 Role = Literal["head", "tail", "auto"]
 SshStatus = Literal["off", "connecting", "on", "error"]
+
+
+def _check_port(v: int | None, name: str) -> int | None:
+    """TCP port range check shared by every model with a port field; None passes."""
+    if v is not None and not 1 <= v <= 65535:
+        raise ValueError(f"{name} must be in 1..65535")
+    return v
 
 
 class _Base(BaseModel):
@@ -49,9 +56,7 @@ class DeviceIn(_Base):
     @field_validator("port")
     @classmethod
     def _port_range(cls, v: int) -> int:
-        if not 1 <= v <= 65535:
-            raise ValueError("port must be in 1..65535")
-        return v
+        return _check_port(v, "port")
 
     @field_validator("cluster_id")
     @classmethod
@@ -332,26 +337,10 @@ class ServerConfigIn(_Base):
     #: Tunnel every device connection through this host (ProxyJump).
     jump_enabled: bool | None = None
 
-    @field_validator("port")
+    @field_validator("port", "ssh_port", "api_port")
     @classmethod
-    def _amqp_port(cls, v: int) -> int:
-        if not 1 <= v <= 65535:
-            raise ValueError("port must be in 1..65535")
-        return v
-
-    @field_validator("ssh_port")
-    @classmethod
-    def _ssh_port(cls, v: int | None) -> int | None:
-        if v is not None and not 1 <= v <= 65535:
-            raise ValueError("ssh_port must be in 1..65535")
-        return v
-
-    @field_validator("api_port")
-    @classmethod
-    def _api_port(cls, v: int | None) -> int | None:
-        if v is not None and not 1 <= v <= 65535:
-            raise ValueError("api_port must be in 1..65535")
-        return v
+    def _ports(cls, v: int | None, info: ValidationInfo) -> int | None:
+        return _check_port(v, info.field_name)
 
     @field_validator("host")
     @classmethod

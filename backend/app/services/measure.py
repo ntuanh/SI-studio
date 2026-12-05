@@ -92,6 +92,7 @@ from ..ssh import commands as cmds
 from ..ssh.pool import SSHError, SSHPool
 from .metrics_bus import bus
 from .server_state import server_state
+from ..util import sha256_file
 
 log = logging.getLogger(__name__)
 
@@ -304,16 +305,6 @@ def bench_source() -> str:
     return BENCH_LOCAL.read_text(encoding="utf-8")
 
 
-def _sha256_local(path: Path) -> str:
-    import hashlib
-
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 async def ensure_bench_script(
     conn: asyncssh.SSHClientConnection, m: Measurement
 ) -> str:
@@ -341,7 +332,7 @@ async def ensure_script(
         return ""
 
     remote = remote_script_path(local.name)
-    expected = _sha256_local(local)
+    expected = sha256_file(local)
 
     check = await cmds.run_command(conn, f"sha256sum {shlex.quote(remote)}", timeout=30)
     if check.ok and check.stdout.strip().split()[:1] == [expected]:

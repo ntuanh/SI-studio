@@ -18,6 +18,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
+from ..auth import is_loopback
 from ..config import BACKEND_ROOT, settings
 
 log = logging.getLogger(__name__)
@@ -26,10 +27,6 @@ router = APIRouter(tags=["ui"], include_in_schema=False)
 
 WEB_ROOT = BACKEND_ROOT / "web"
 INDEX = WEB_ROOT / "index.html"
-
-#: Same rule as `/docs` token autofill: a direct connection from this machine,
-#: read off the socket rather than a forwardable header.
-LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"}
 
 NOT_BUILT = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Split Inference Studio</title>
@@ -57,11 +54,6 @@ see <a href="/docs">/docs</a> and <a href="/health">/health</a>.</p>
 
 def is_built() -> bool:
     return INDEX.is_file()
-
-
-def _is_loopback(request: Request) -> bool:
-    client = request.client
-    return bool(client and client.host in LOOPBACK_HOSTS)
 
 
 def _safe_asset(rel: str) -> Path | None:
@@ -95,7 +87,7 @@ async def runtime_config(request: Request) -> Response:
     remote browser gets an empty one and the header chip opens a dialog to paste
     it. `WEB_AUTOFILL_TOKEN=false` turns the local shortcut off too.
     """
-    local = settings.web_autofill_token and _is_loopback(request)
+    local = settings.web_autofill_token and is_loopback(request)
     body = "window.__SPLIT_INFERENCE_BOOTSTRAP = {};\n".format(
         json.dumps(
             {

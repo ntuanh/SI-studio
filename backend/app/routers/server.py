@@ -13,7 +13,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,7 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..auth import require_token
 from ..config import settings
-from ..db import get_session
+from ..db import get_session, get_singleton
 from ..inference.broker import probe_broker
 from ..models import ServerConfig
 from ..schemas import ServerConfigIn, ServerConfigOut, ServerTestOut
@@ -30,6 +30,7 @@ from ..services.server_state import server_state
 from ..ssh import gateway, secrets_store
 from ..ssh.commands import run_command
 from ..ssh.pool import SSHError, pool
+from ..util import url_host
 
 log = logging.getLogger(__name__)
 
@@ -41,21 +42,12 @@ API_PROBE_TIMEOUT = 5.0
 # ------------------------------------------------------------------- helpers
 async def load_server_config(session: AsyncSession) -> ServerConfig:
     """Fetch the singleton row, creating the default on first use."""
-    cfg = await session.get(ServerConfig, 1)
-    if cfg is None:
-        cfg = ServerConfig(id=1)
-        session.add(cfg)
-        await session.commit()
-        await session.refresh(cfg)
-    return cfg
+    return await get_singleton(session, ServerConfig)
 
 
 def _settings_broker_host() -> str:
     """The host inside `BROKER_URL` -- the broker this backend actually uses."""
-    try:
-        return urlsplit(settings.broker_url).hostname or ""
-    except ValueError:
-        return ""
+    return url_host(settings.broker_url)
 
 
 def resolved_amqp_host(cfg: ServerConfig) -> str:

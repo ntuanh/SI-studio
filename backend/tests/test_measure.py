@@ -315,7 +315,7 @@ def bench_conn(monkeypatch, conn: FakeConn):
 
     async def scp_put(_conn, local, remote):
         conn.pushes.append((str(local), remote))
-        conn.remote_sha = measure._sha256_local(Path(local))   # it is there now
+        conn.remote_sha = measure.sha256_file(Path(local))   # it is there now
         return Path(local).stat().st_size
 
     monkeypatch.setattr(measure.cmds, "run_command", run_command)
@@ -337,7 +337,7 @@ def test_the_benchmark_is_copied_into_the_configured_directory(monkeypatch):
 
 def test_an_unchanged_benchmark_is_not_copied_again(monkeypatch):
     """Re-measuring a fleet must not re-send the same file to thirty machines."""
-    conn = FakeConn(remote_sha=measure._sha256_local(measure.BENCH_LOCAL))
+    conn = FakeConn(remote_sha=measure.sha256_file(measure.BENCH_LOCAL))
     bench_conn(monkeypatch, conn)
     m = measure.Measurement(device_id="d")
 

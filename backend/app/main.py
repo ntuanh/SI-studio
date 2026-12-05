@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .auth import authorize_websocket, require_token
+from .auth import authorize_websocket, is_loopback, require_token
 from .config import settings
 from .db import dispose_db, init_db
 from .inference.broker import broker
@@ -112,19 +112,6 @@ app.include_router(autorun.router)
 
 
 # ------------------------------------------------------------------------ docs
-LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"}
-
-
-def _is_loopback(request: Request) -> bool:
-    """True only for a direct connection from this machine.
-
-    Deliberately ignores X-Forwarded-For: a proxied request is not local, and
-    trusting that header would let a remote caller claim it is.
-    """
-    client = request.client
-    return bool(client and client.host in LOOPBACK_HOSTS)
-
-
 SWAGGER_JS = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"
 SWAGGER_CSS = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"
 
@@ -152,7 +139,7 @@ async def docs(request: Request) -> HTMLResponse:
     `preauthorizeApiKey` is unavailable in a given Swagger build. The
     preauthorize calls remain, purely so the padlock icons read as locked.
     """
-    if not (settings.docs_autofill_token and _is_loopback(request)):
+    if not (settings.docs_autofill_token and is_loopback(request)):
         return get_swagger_ui_html(
             openapi_url=app.openapi_url or "/openapi.json",
             title=f"{app.title} - Swagger UI",

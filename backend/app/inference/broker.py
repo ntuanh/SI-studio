@@ -24,6 +24,7 @@ import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractQueue, AbstractRobustConnection
 
 from ..config import settings
+from ..util import as_text
 
 log = logging.getLogger(__name__)
 
@@ -234,10 +235,10 @@ async def probe_broker(url: str, *, timeout: float = 8.0) -> dict[str, Any]:
     try:
         conn = await asyncio.wait_for(aio_pika.connect(url, timeout=timeout), timeout=timeout + 2)
         props = _server_properties(conn)
-        out["rabbitmq_version"] = _as_text(props.get("version"))
-        out["product"] = _as_text(props.get("product"))
-        out["cluster_name"] = _as_text(props.get("cluster_name"))
-        out["platform"] = _as_text(props.get("platform"))
+        out["rabbitmq_version"] = as_text(props.get("version"))
+        out["product"] = as_text(props.get("product"))
+        out["cluster_name"] = as_text(props.get("cluster_name"))
+        out["platform"] = as_text(props.get("platform"))
         out["ok"] = True
     except (OSError, asyncio.TimeoutError, aio_pika.exceptions.AMQPError) as exc:
         out["error"] = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
@@ -272,14 +273,6 @@ def _server_properties(conn: Any) -> dict[str, Any]:
             except (TypeError, ValueError):
                 continue
     return {}
-
-
-def _as_text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", "replace")
-    return str(value)
 
 
 def _redact(url: str) -> str:

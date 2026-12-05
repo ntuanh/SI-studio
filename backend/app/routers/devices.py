@@ -8,7 +8,6 @@ import shlex
 import uuid
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlmodel import select
@@ -31,6 +30,7 @@ from ..services.measure import GPU_PEAK_GFLOPS, last_json as _last_json
 from ..ssh import commands as cmds
 from ..ssh import secrets_store
 from ..ssh.pool import SSHError, pool
+from ..util import url_host
 
 log = logging.getLogger(__name__)
 
@@ -402,7 +402,7 @@ async def probe_device(
 
     # --- latency ---
     latency: float | None = None
-    target = latency_target or _broker_host()
+    target = latency_target or url_host(settings.agent_broker_url)
     if target:
         ping = await cmds.run_command(
             conn, f"ping -c 3 -w 5 {shlex.quote(target)}", timeout=30
@@ -449,8 +449,3 @@ def _require_key(key_ref: str) -> None:
         )
 
 
-def _broker_host() -> str:
-    try:
-        return urlparse(settings.agent_broker_url).hostname or ""
-    except ValueError:
-        return ""

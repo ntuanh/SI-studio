@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Any, TypeVar
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
@@ -79,6 +79,20 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency."""
     async with SessionFactory() as session:
         yield session
+
+
+Row = TypeVar("Row", bound=SQLModel)
+
+
+async def get_singleton(session: AsyncSession, model: type[Row]) -> Row:
+    """Fetch the one-row config table `model` (id=1), creating its defaults on first use."""
+    row = await session.get(model, 1)
+    if row is None:
+        row = model(id=1)
+        session.add(row)
+        await session.commit()
+        await session.refresh(row)
+    return row
 
 
 async def dispose_db() -> None:

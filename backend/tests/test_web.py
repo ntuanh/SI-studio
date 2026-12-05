@@ -131,7 +131,7 @@ def test_runtime_config_withholds_the_token_from_remote_callers(client) -> None:
 def test_runtime_config_hands_the_token_to_a_local_browser(client, monkeypatch) -> None:
     from app.routers import web
 
-    monkeypatch.setattr(web, "_is_loopback", lambda request: True)
+    monkeypatch.setattr(web, "is_loopback", lambda request: True)
     body = json.loads(client.get("/runtime-config.js").text.split("=", 1)[1].strip().rstrip(";\n"))
     assert body["token"] == "test-token"
     assert body["local"] is True
@@ -140,7 +140,7 @@ def test_runtime_config_hands_the_token_to_a_local_browser(client, monkeypatch) 
 def test_web_autofill_can_be_switched_off(client, monkeypatch) -> None:
     from app.routers import web
 
-    monkeypatch.setattr(web, "_is_loopback", lambda request: True)
+    monkeypatch.setattr(web, "is_loopback", lambda request: True)
     monkeypatch.setattr(web.settings, "web_autofill_token", False)
     body = json.loads(client.get("/runtime-config.js").text.split("=", 1)[1].strip().rstrip(";\n"))
     assert body["token"] == ""
