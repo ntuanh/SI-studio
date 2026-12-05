@@ -47,6 +47,19 @@ pytest tests/test_simulation.py -q        # simulator-parity tests specifically
 pytest tests/test_foo.py::test_bar -q     # single test
 ```
 
+Command-line menu, run from the repo root (options are thin wrappers over
+`backend/`, see `src/README.md`):
+
+```bash
+python main.py                               # menu: Visualization, Profile, …
+python main.py visualization <result-dir> --case cut6 --window 5 95
+python main.py profile_gflops                # GFLOPS of this machine (needs torch)
+```
+
+Each `src/*.py` (not `_*.py`) is auto-discovered as an option
+exposing `NAME`, `DESCRIPTION`, `run(argv)`. Keep them short: real logic goes
+under `backend/` (e.g. `app/reports/local.py` behind `visualization.py`).
+
 Health check once running: `curl localhost:8000/health`.
 
 Model shards (needed before a live run, not needed for Simulate mode or for
@@ -223,6 +236,8 @@ through the jump host.
 
 ```
 split-inference-pipeline.html   the UI source of truth (hand-edited, never build-generated)
+main.py         CLI menu; discovers the options in src/
+src/            one thin file per CLI option (visualization.py, profile_gflops.py)
 backend/
   app/
     main.py, config.py, db.py, models.py, schemas.py, auth.py

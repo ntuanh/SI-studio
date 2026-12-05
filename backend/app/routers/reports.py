@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from ..auth import require_token
 from ..db import get_session
 from ..reports import charts as chartmod
+from ..reports.local import render as _analyse
 from ..reports import parse as parsemod
 from ..reports import store
 from ..schemas import AnalyzeRequest, NotesIn, ViewsIn
@@ -42,24 +43,6 @@ from .control import _check_remote_path, _resolve_devices
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/reports", tags=["reports"], dependencies=[Depends(require_token)])
-
-
-def _analyse(
-    pulled_root: Path,
-    out_dir: Path,
-    views: dict[str, chartmod.View] | None = None,
-    window: chartmod.Window | None = None,
-) -> tuple[Any, list[Any], list[Any], list[str]]:
-    """Parse + render. Runs in a worker thread: matplotlib is CPU-bound and
-    would otherwise stall every other request on the event loop."""
-    parsed = parsemod.parse_tree(pulled_root)
-    # `source_dir` lets the renderer recognise one of the server's own result
-    # directories and draw the guide's catalogue against its real schema,
-    # instead of the file-by-file view the schema-blind parser can offer.
-    drawn, tiles, notes = chartmod.render(
-        parsed, out_dir, source_dir=pulled_root, views=views, window=window
-    )
-    return parsed, drawn, tiles, notes
 
 
 @router.post("/analyze")
