@@ -845,6 +845,13 @@ class AutoRunner:
                 proc.kill()
             outcome = "killed"
 
+        # The script exiting is not its process group exiting: a non-interactive
+        # shell starts `cmd &` with SIGINT ignored, so the first rung can take
+        # the script down and leave its background `python server.py` running.
+        # Keep climbing against whatever is left of the group.
+        if not IS_WINDOWS:
+            outcome = await _drain_group(proc.pid, wait) or outcome
+
         if self._task:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await asyncio.wait_for(asyncio.shield(self._task), timeout=10)
@@ -955,6 +962,35 @@ def _signal_group(proc: asyncio.subprocess.Process, sig: int) -> None:
             os.killpg(os.getpgid(proc.pid), sig)
     except (ProcessLookupError, PermissionError, OSError) as exc:
         log.debug("autorun: signal %s failed (%s)", sig, exc)
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+async def _drain_group(pgid: int, grace: float) -> str | None:
+    """SIGTERM, then SIGKILL, to what is left of a process group.
+
+    `pgid` is the script's pid: it was started with `start_new_session`, so it
+    leads its own group, and Linux does not hand that number to a new process
+    while any member of the group is still alive. Returns the label of the
+    last signal sent, or None when the group was already empty.
+    """
+    label = None
+    for sig, name in ((signal.SIGTERM, "terminated"), (signal.SIGKILL, "killed")):
+        if not _group_alive(pgid):
+            break
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pgid, sig)
+        label = name
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline and _group_alive(pgid):
+            await asyncio.sleep(0.05)
+    return label
 
 
 #: Process-wide singleton.
