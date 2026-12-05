@@ -1,5 +1,7 @@
 # SI-studio
 
+[![CI](https://github.com/ntuanh/SI-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/ntuanh/SI-studio/actions/workflows/ci.yml)
+
 Distributed AI inference — simulate & visualize.
 
 Split a neural network across edge and cloud machines, watch it run, and chart
@@ -293,3 +295,4 @@ be read, but its charts cannot be redrawn.
 | [`guides/deploy.md`](guides/deploy.md) | Putting this on another machine |
 | [`backend/README.md`](backend/README.md) | The API, the SSH layer, running real inference |
 | [`guides/visual_guide.md`](guides/visual_guide.md) | How the charts are drawn |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branches, commits, and what to run before a pull request |

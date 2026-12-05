@@ -1,0 +1,7 @@
+# Test-only dependencies, on top of requirements.txt:
+#   pip install -r requirements.txt -r requirements-dev.txt
+pytest==9.2.0
+pytest-asyncio==1.5.0      # tests/test_autorun.py, tests/test_gateway.py
+httpx==0.29.0              # FastAPI's TestClient
+numpy==2.5.5               # agent codec tests
+quickjs==1.19.4            # runs ui/live-patch.js in a real JS engine (else those tests skip)
