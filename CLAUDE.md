@@ -40,7 +40,7 @@ python tools/build_web.py --check     # non-zero exit if the HTML bundle changed
 Tests:
 
 ```bash
-pip install pytest httpx numpy quickjs   # quickjs is optional: runs ui/live-patch.js in a real JS engine
+pip install -r requirements-dev.txt      # pytest, pytest-asyncio, httpx, numpy, quickjs (runs ui/live-patch.js in a real JS engine)
 pytest -q                                 # hermetic — no broker, no network needed
 pytest tests/test_broker_integration.py   # +7 tests, needs a real RabbitMQ (else skipped)
 pytest tests/test_simulation.py -q        # simulator-parity tests specifically
