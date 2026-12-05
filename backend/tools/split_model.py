@@ -56,21 +56,13 @@ def analyze(layers: nn.Sequential) -> dict[int, list[tuple[int, int]]]:
 
 
 # ------------------------------------------------------------------- wrappers
-class Head(nn.Module):
-    """Runs `layers[:cut]`, returning the activation to ship over the wire."""
+class Shard(nn.Module):
+    """Runs a contiguous slice of the model's layers in order.
 
-    def __init__(self, layers: nn.Sequential) -> None:
-        super().__init__()
-        self.layers = layers
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        for layer in self.layers:
-            x = layer(x)
-        return x
-
-
-class Tail(nn.Module):
-    """Runs `layers[cut:]` on the received activation."""
+    The head (`layers[:cut]`) returns the activation to ship over the wire; the
+    tail (`layers[cut:]`) runs on the received activation. Shards are saved as
+    TorchScript, so the agents never need this class to load them.
+    """
 
     def __init__(self, layers: nn.Sequential) -> None:
         super().__init__()
@@ -158,8 +150,8 @@ def main() -> int:
             f"({deps}).\nClean cuts for this model: {clean}"
         )
 
-    head = Head(nn.Sequential(*list(layers)[:cut])).eval()
-    tail = Tail(nn.Sequential(*list(layers)[cut:])).eval()
+    head = Shard(nn.Sequential(*list(layers)[:cut])).eval()
+    tail = Shard(nn.Sequential(*list(layers)[cut:])).eval()
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)

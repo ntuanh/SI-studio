@@ -29,6 +29,7 @@ import asyncssh
 from ..config import settings
 from ..models import Device
 from ..services.metrics_bus import bus
+from ..util import as_text, sha256_file
 from .pool import SSHError, SSHPool
 
 log = logging.getLogger(__name__)
@@ -543,8 +544,8 @@ async def run_command(
             conn.run(cmd, check=False, input=""),
             timeout=timeout if timeout is not None else settings.ssh_command_timeout,
         )
-        result.stdout = _text(r.stdout)
-        result.stderr = _text(r.stderr)
+        result.stdout = as_text(r.stdout)
+        result.stderr = as_text(r.stderr)
         result.exit = r.exit_status
     except asyncio.TimeoutError:
         result.error = f"timeout after {timeout or settings.ssh_command_timeout}s"
@@ -552,14 +553,6 @@ async def run_command(
         result.error = str(exc)
     result.duration_ms = (loop.time() - t0) * 1000.0
     return result
-
-
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", "replace")
-    return str(value)
 
 
 # ------------------------------------------- long-running commands, live output
@@ -1178,7 +1171,7 @@ async def scp_put_many(
     """Fan out a single file to many devices, optionally verifying sha256."""
     local = Path(local_path)
     sem = asyncio.Semaphore(concurrency or settings.fanout_concurrency)
-    expected = _sha256(local) if verify else None
+    expected = sha256_file(local) if verify else None
 
     async def one(d: Device) -> ScpResult:
         host = f"{d.username}@{d.host}"
@@ -1213,13 +1206,3 @@ async def scp_put_many(
         return res
 
     return list(await asyncio.gather(*(one(d) for d in devices)))
-
-
-def _sha256(path: Path) -> str:
-    import hashlib
-
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()

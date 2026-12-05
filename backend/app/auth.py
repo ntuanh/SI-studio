@@ -20,6 +20,21 @@ from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBea
 
 from .config import settings
 
+#: A direct connection from this machine, read off the socket.
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"}
+
+
+def is_loopback(request: Request) -> bool:
+    """True only for a direct connection from this machine.
+
+    Deliberately ignores X-Forwarded-For: a proxied request is not local, and
+    trusting that header would let a remote caller claim it is. Used for the
+    `/docs` and web-UI token autofill.
+    """
+    client = request.client
+    return bool(client and client.host in LOOPBACK_HOSTS)
+
+
 #: `auto_error=False` on both so a miss on one scheme can fall through to the
 #: other, and so we raise a single consistent 401 ourselves.
 bearer_scheme = HTTPBearer(

@@ -71,7 +71,7 @@ def test_docs_is_public_and_never_leaks_the_token_to_non_loopback(client):
 def test_docs_autofills_the_token_for_a_local_request(client, monkeypatch):
     from tests.conftest import TOKEN
 
-    monkeypatch.setattr("app.main._is_loopback", lambda request: True)
+    monkeypatch.setattr("app.main.is_loopback", lambda request: True)
     body = client.get("/docs").text
     assert TOKEN in body
     assert "preauthorizeApiKey" in body
@@ -82,13 +82,13 @@ def test_docs_autofills_the_token_for_a_local_request(client, monkeypatch):
 def test_docs_autofill_can_be_disabled(client, monkeypatch):
     from tests.conftest import TOKEN
 
-    monkeypatch.setattr("app.main._is_loopback", lambda request: True)
+    monkeypatch.setattr("app.main.is_loopback", lambda request: True)
     monkeypatch.setattr("app.main.settings.docs_autofill_token", False)
     assert TOKEN not in client.get("/docs").text
 
 
 def test_forwarded_headers_cannot_fake_a_local_request(client):
-    """`_is_loopback` reads the socket, not X-Forwarded-For, so a remote caller
+    """`is_loopback` reads the socket, not X-Forwarded-For, so a remote caller
     cannot claim to be local to harvest the token."""
     from tests.conftest import TOKEN
 

@@ -8,19 +8,14 @@ from __future__ import annotations
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from ..db import get_singleton
 from ..inference import simulation as sim
 from ..models import Cluster, Device, GlobalConfig, ModelDef
 
 
 async def load_global_config(session: AsyncSession) -> GlobalConfig:
     """Fetch the single config row, creating the default on first use."""
-    cfg = await session.get(GlobalConfig, 1)
-    if cfg is None:
-        cfg = GlobalConfig(id=1)
-        session.add(cfg)
-        await session.commit()
-        await session.refresh(cfg)
-    return cfg
+    return await get_singleton(session, GlobalConfig)
 
 
 async def load_custom_models(session: AsyncSession) -> dict[str, sim.Model]:
