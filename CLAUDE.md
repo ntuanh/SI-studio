@@ -54,6 +54,7 @@ Command-line menu, run from the repo root (options are thin wrappers over
 python main.py                               # menu: Visualization, Profile, …
 python main.py visualization <result-dir> --case cut6 --window 5 95
 python main.py profile_gflops                # GFLOPS of this machine (needs torch)
+python main.py testbed                       # open the urban edge testbed in the browser
 ```
 
 Each `src/*.py` (not `_*.py`) is auto-discovered as an option
@@ -237,7 +238,7 @@ through the jump host.
 ```
 split-inference-pipeline.html   the UI source of truth (hand-edited, never build-generated)
 main.py         CLI menu; discovers the options in src/
-src/            one thin file per CLI option (visualization.py, profile_gflops.py)
+src/            one thin file per CLI option (visualization.py, profile_gflops.py, testbed.py)
 backend/
   app/
     main.py, config.py, db.py, models.py, schemas.py, auth.py
@@ -253,6 +254,8 @@ backend/
   tools/        split_model.py (shard exporter), build_web.py (bundle -> web/)
   ui/           backend-client.js (transport layer), live-patch.js (Component.prototype overrides), WIRING.md
   web/          generated, gitignored — never edit directly
+  testbed/      index.html: urban edge testbed, a self-contained browser simulator (Vietnamese UI),
+                hand-edited and committed, served at GET /testbed and shown in the UI's Testbed tab (an iframe) — not part of the build
   tests/        hermetic tests + broker-integration tests (test_broker_integration.py)
   reports/      saved report folders (gitignored contents; the app's data output, not test fixtures)
 guides/

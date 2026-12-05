@@ -87,6 +87,19 @@ async def index() -> Response:
     return FileResponse(INDEX, headers={"Cache-Control": "no-store"})
 
 
+#: The urban edge testbed: a self-contained simulator page, committed as-is
+#: (not part of the build), so it is served even before `build_web.py` runs.
+TESTBED = BACKEND_ROOT / "testbed" / "index.html"
+
+
+@router.get("/testbed")
+async def testbed() -> Response:
+    """The urban edge testbed: runs entirely in the browser, needs no token."""
+    if not TESTBED.is_file():
+        return Response("testbed page missing", status_code=404, media_type="text/plain")
+    return FileResponse(TESTBED, headers={"Cache-Control": "no-cache"})
+
+
 @router.get("/runtime-config.js")
 async def runtime_config(request: Request) -> Response:
     """Hand the page its origin, and the API token only when it is local.

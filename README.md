@@ -43,9 +43,11 @@ Skip it and the page tells you so.
 | **Simulation** | Predicted speed and latency, computed in the browser |
 | **Control** | The real machines: log in, run commands, move files |
 | **Visual** | Charts from a run that already finished |
+| **Progress** | A queue of projects running unattended, and how far each one is |
+| **Testbed** | A whole city of edge devices and cameras, simulated in the browser |
 
-The first five decide *what* to run. The last two run it and read the result —
-those are the two walked through below.
+The first five decide *what* to run. Control and Visual run it and read the
+result — those are the two walked through below.
 
 ## Simulate vs Live
 

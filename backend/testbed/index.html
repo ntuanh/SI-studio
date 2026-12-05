@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testbed biên đô thị · SI-studio</title>
+<!--
+  Mô phỏng xử lý ảnh phân tán cho đô thị thông minh: camera, thiết bị biên,
+  chia tải liên biên, đám mây và trung tâm điều hành (IOC).
+  Bản rút gọn cho SI-studio: một màn hình (bản đồ, biểu đồ, tình huống, cảnh báo),
+  không bảng sửa thiết bị/camera/model. Engine mô phỏng giữ nguyên logic gốc.
+  Tự chứa, không cần mạng: mở trực tiếp hoặc qua GET /testbed của backend.
+-->
+<style>
+:root {
+  --bg: #f1f4f3; --surface: #ffffff; --surface-2: #e8edec;
+  --ink: #13201f; --ink-2: #4a5957; --ink-3: #6f7d7b; --line: #d3dbd9;
+  --accent: #0c6470; --accent-ink: #ffffff;
+  --good: #0aac23; --good-ink: #0a6d19;
+  --warn: #fbb315; --warn-ink: #7a5200;
+  --serious: #f18a59;
+  --crit: #dc3c3d; --crit-ink: #b52526;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --zone: rgba(12, 100, 112, 0.06);
+  --f-ui: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --f-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0e1515; --surface: #162020; --surface-2: #1f2b2b; --ink: #e5eeec; --ink-2: #a5b3b0; --ink-3: #7c8a87; --line: #2b3938;
+    --accent: #56c2ce; --accent-ink: #062226;
+    --good-ink: #4fd565; --warn-ink: #fbc24a; --crit-ink: #f07f80;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888;
+    --zone: rgba(86, 194, 206, 0.07);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 400 14px/1.45 var(--f-ui); }
+h1, h3, p { margin: 0; }
+h1 { font-size: 18px; font-weight: 700; }
+h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top p { font-size: 12px; color: var(--ink-2); }
+.top a { color: var(--accent); }
+.simctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-left: auto; }
+.clock { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; }
+.clock strong { font: 500 20px/1 var(--f-mono); }
+.clock span { font-size: 12px; color: var(--ink-2); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+select { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 8px; }
+label.inl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+.kpi { background: var(--surface); padding: 8px 14px 9px; min-width: 0; }
+.kpi .lab, .kpi .sub { font-size: 11.5px; color: var(--ink-2); }
+.kpi .val { font: 500 19px/1.25 var(--f-mono); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.kpi .val small { font: 400 12px var(--f-ui); color: var(--ink-2); }
+.pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 1px 8px; font: 500 11.5px var(--f-ui); border: 1px solid var(--line); }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; }
+.pill.good { color: var(--good-ink); } .pill.good::before { background: var(--good); }
+.pill.warn { color: var(--warn-ink); } .pill.warn::before { background: var(--warn); }
+.pill.crit { color: var(--crit-ink); } .pill.crit::before { background: var(--crit); }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+.mapcv { position: relative; min-height: 420px; overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.zoom { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+.legend { position: absolute; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; max-width: calc(100% - 20px); padding: 6px 10px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot.off { border: 1.5px solid var(--ink-3); }
+.ln { width: 16px; border-top: 2.5px solid; display: inline-block; }
+.tip { position: absolute; pointer-events: none; z-index: 5; background: var(--ink); color: var(--bg); padding: 5px 8px; border-radius: 6px; font-size: 12px; max-width: 280px; display: none; }
+
+.side { border-left: 1px solid var(--line); overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.lgrow { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+.lgrow span { display: inline-flex; align-items: center; gap: 5px; }
+.lgrow b { font: 500 12px var(--f-mono); color: var(--ink); }
+.sw8 { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart .ctip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 11.5px; padding: 5px 8px; border-radius: 6px; white-space: nowrap; z-index: 3; }
+.scen { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+.chip { border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; color: var(--ink); }
+.feed { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; }
+.feed li { display: grid; grid-template-columns: 44px 1fr; gap: 2px 8px; padding: 6px 0 6px 8px; border-left: 3px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12.5px; cursor: pointer; }
+.feed li:last-child { border-bottom: 0; }
+.feed li.s2 { border-left-color: var(--warn); } .feed li.s3 { border-left-color: var(--crit); }
+.feed .t { font: 12px var(--f-mono); color: var(--ink-2); }
+.feed .d { grid-column: 2; color: var(--ink-2); font-size: 11.5px; }
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 50; display: none; }
+
+@media (max-width: 920px) {
+  main { display: flex; flex-direction: column; }
+  .mapcv { height: 460px; flex: none; }
+  .side { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .simctl { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Testbed biên đô thị</h1>
+    <p>Mô phỏng xử lý ảnh phân tán cho đô thị thông minh · <a href="/" target="_top">SI-studio</a></p>
+  </div>
+  <div class="simctl">
+    <button class="btn primary" id="btn-run" type="button">Tạm dừng</button>
+    <button class="btn" id="btn-step" type="button">Chạy 1 bước</button>
+    <label class="inl">Tốc độ
+      <select id="sel-speed"><option value="1">1 bước/giây</option><option value="4" selected>4 bước/giây</option><option value="12">12 bước/giây</option><option value="30">30 bước/giây</option></select>
+    </label>
+    <label class="inl">Quy mô
+      <select id="sel-size"><option value="small">Nhỏ · 100 thiết bị</option><option value="mid" selected>Vừa · 500 thiết bị</option><option value="big">Lớn · 1500 thiết bị</option></select>
+    </label>
+    <div class="clock"><span id="clk-day">Ngày 1</span><strong id="clk-hm">06:00</strong><span id="clk-act"></span></div>
+    <button class="btn" id="btn-reset" type="button">Đặt lại</button>
+  </div>
+</header>
+<section class="kpis" id="kpis" aria-label="Chỉ số tổng quan"></section>
+<main>
+  <div class="mapcv" id="mapwrap">
+    <canvas id="map" aria-label="Bản đồ thiết bị biên và camera"></canvas>
+    <div class="zoom">
+      <button class="btn sm" id="z-in" type="button" aria-label="Phóng to">+</button>
+      <button class="btn sm" id="z-out" type="button" aria-label="Thu nhỏ">−</button>
+      <button class="btn sm" id="z-fit" type="button">Vừa khung</button>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--good)"></i>Tải dưới 50%</span>
+      <span><i class="dot" style="background:var(--warn)"></i>50 đến 80%</span>
+      <span><i class="dot" style="background:var(--serious)"></i>80 đến 97%</span>
+      <span><i class="dot" style="background:var(--crit)"></i>Quá tải</span>
+      <span><i class="dot off"></i>Tắt</span>
+      <span><i class="ln" style="border-color:var(--s2)"></i>Chia tải liên biên</span>
+      <span><i class="ln" style="border-color:var(--s3)"></i>Lên đám mây</span>
+    </div>
+    <div class="tip" id="tip"></div>
+  </div>
+  <aside class="side">
+    <div class="card">
+      <h3>Khung hình phân tích mỗi giây</h3>
+      <div class="lgrow" id="lg-flow"></div>
+      <div class="chart" id="ch-flow"></div>
+    </div>
+    <div class="card">
+      <h3>Độ trễ đầu cuối, mili giây</h3>
+      <div class="lgrow" id="lg-lat"></div>
+      <div class="chart" id="ch-lat"></div>
+    </div>
+    <div class="card">
+      <h3>Tình huống</h3>
+      <label class="inl">Khu vực <select id="sc-zone"></select></label>
+      <div class="scen" id="scen"></div>
+      <div class="chips" id="fx"></div>
+    </div>
+    <div class="card">
+      <h3>Cảnh báo về trung tâm điều hành</h3>
+      <ol class="feed" id="feed"></ol>
+    </div>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+/* ===== Engine mô phỏng: thuần logic, không đụng DOM ===== */
+const TB = (function () {
+  'use strict';
+
+  const TASKS = [
+    { id: 'traffic', name: 'Đếm và phân loại phương tiện', short: 'Lưu lượng', rate: 1200, kind: 'count', unit: 'phương tiện', track: true },
+    { id: 'lpr', name: 'Nhận dạng biển số', short: 'Biển số', rate: 420, kind: 'count', unit: 'biển số', track: false },
+    { id: 'violation', name: 'Vi phạm giao thông', short: 'Vi phạm', rate: 5, kind: 'alert', sev: 2, track: true, msgs: ['Vượt đèn đỏ', 'Đi sai làn', 'Dừng đỗ sai vạch', 'Đi ngược chiều'] },
+    { id: 'parking', name: 'Đỗ xe sai quy định, lấn vỉa hè', short: 'Đỗ sai', rate: 2, kind: 'alert', sev: 1, track: true, msgs: ['Đỗ xe sai quy định', 'Lấn chiếm vỉa hè', 'Đỗ xe quá thời gian'] },
+    { id: 'crowd', name: 'Mật độ đám đông', short: 'Đám đông', rate: 0.4, kind: 'alert', sev: 2, track: false, msgs: ['Tụ tập đông người', 'Mật độ người vượt ngưỡng'] },
+    { id: 'fire', name: 'Phát hiện khói lửa', short: 'Khói lửa', rate: 0.012, kind: 'alert', sev: 3, track: false, msgs: ['Phát hiện khói', 'Phát hiện lửa'] },
+    { id: 'flood', name: 'Ngập úng', short: 'Ngập úng', rate: 0.01, kind: 'alert', sev: 3, track: false, msgs: ['Mặt đường ngập', 'Mực nước vượt ngưỡng'] },
+    { id: 'waste', name: 'Rác thải, vệ sinh môi trường', short: 'Rác thải', rate: 0.3, kind: 'alert', sev: 1, track: false, msgs: ['Rác tồn đọng', 'Đổ rác sai nơi quy định'] }
+  ];
+  const NT = TASKS.length;
+  const TASK_IDX = {};
+  TASKS.forEach((t, i) => { TASK_IDX[t.id] = i; });
+
+  const SERVICES = [
+    { id: 'ingest', name: 'Thu nhận luồng camera', short: 'Thu nhận', hint: 'Tắt thì thiết bị không nhận luồng nào' },
+    { id: 'infer', name: 'Suy luận AI tại biên', short: 'Suy luận', hint: 'Tắt thì mọi khung hình phải chia tải đi nơi khác' },
+    { id: 'track', name: 'Theo dõi đối tượng', short: 'Tracking', hint: 'Tốn thêm 10% tính toán, tăng độ chính xác nghiệp vụ cần bám vết' },
+    { id: 'peer', name: 'Chia tải liên biên', short: 'Liên biên', hint: 'Gửi và nhận khung hình với thiết bị láng giềng' },
+    { id: 'cloud', name: 'Đẩy tải lên đám mây', short: 'Đám mây', hint: 'Gửi phần quá tải lên trung tâm qua đường lên' },
+    { id: 'publish', name: 'Gửi kết quả về IOC', short: 'Gửi IOC', hint: 'Tắt thì kết quả nằm lại tại biên' },
+    { id: 'relay', name: 'Truyền video về trung tâm', short: 'Video về TT', hint: 'Luồng phụ xem trực tiếp, chiếm băng thông đường lên' },
+    { id: 'storage', name: 'Lưu video tại chỗ', short: 'Lưu trữ', hint: 'Ghi hình tại thiết bị' }
+  ];
+
+  /* Năng lực GFLOPS/giây và RAM là tham số mô phỏng mặc định, người dùng chỉnh được */
+  const DEVICE_TYPES = [
+    { id: 'nano', name: 'Jetson Nano 4GB', cap: 200, mem: 2600, up: 30, peer: 50, access: 60, w: 1, share: 0.30, pIdle: 4, pMax: 10, size: 0 },
+    { id: 'nx', name: 'Jetson Xavier NX', cap: 640, mem: 5600, up: 50, peer: 100, access: 100, w: 3.5, share: 0.22, pIdle: 8, pMax: 20, size: 1 },
+    { id: 'orinnano', name: 'Jetson Orin Nano 8GB', cap: 1100, mem: 5800, up: 50, peer: 100, access: 100, w: 4.5, share: 0.30, pIdle: 6, pMax: 15, size: 1 },
+    { id: 'agx', name: 'Jetson AGX Orin 32GB', cap: 2800, mem: 24000, up: 100, peer: 200, access: 200, w: 7, share: 0.12, pIdle: 15, pMax: 60, size: 2 },
+    { id: 'server', name: 'Máy chủ biên GPU', cap: 5000, mem: 14000, up: 500, peer: 1000, access: 500, w: 12, share: 0.06, pIdle: 80, pMax: 250, size: 3 }
+  ];
+  const TYPE_MAP = {};
+  DEVICE_TYPES.forEach(t => { TYPE_MAP[t.id] = t; });
+
+  const RES = { '720p': { mbps: 1.5, f: 0.9 }, '1080p': { mbps: 3, f: 1 }, '2K': { mbps: 5, f: 1.15 }, '4K': { mbps: 10, f: 1.4 } };
+
+  const CAM_KINDS = [
+    { name: 'Nút giao thông', tasks: ['traffic', 'lpr', 'violation'], w: 0.26 },
+    { name: 'Tuyến phố', tasks: ['traffic', 'parking'], w: 0.24 },
+    { name: 'Quảng trường, công viên', tasks: ['crowd', 'waste'], w: 0.13 },
+    { name: 'Khu dân cư', tasks: ['fire', 'waste', 'parking'], w: 0.15 },
+    { name: 'Điểm hay ngập', tasks: ['flood', 'traffic'], w: 0.10 },
+    { name: 'Chợ, trung tâm thương mại', tasks: ['crowd', 'fire'], w: 0.12 }
+  ];
+
+  const DEFAULT_MODELS = [
+    { id: 'M01', name: 'YOLOv8n Giao thông', task: 'traffic', gflops: 8.7, mem: 180, acc: 82, meta: 900 },
+    { id: 'M02', name: 'YOLOv8s Giao thông', task: 'traffic', gflops: 28.6, mem: 320, acc: 89, meta: 900 },
+    { id: 'M03', name: 'LPR-VN (phát hiện + OCR)', task: 'lpr', gflops: 14, mem: 260, acc: 91, meta: 400 },
+    { id: 'M04', name: 'Vi phạm đèn tín hiệu', task: 'violation', gflops: 30, mem: 350, acc: 87, meta: 1200 },
+    { id: 'M05', name: 'Đỗ sai Lite', task: 'parking', gflops: 9.5, mem: 200, acc: 84, meta: 600 },
+    { id: 'M06', name: 'Đếm đám đông Lite', task: 'crowd', gflops: 18, mem: 280, acc: 86, meta: 500 },
+    { id: 'M07', name: 'Khói lửa Nano', task: 'fire', gflops: 6.5, mem: 150, acc: 88, meta: 300 },
+    { id: 'M08', name: 'Phân vùng ngập Lite', task: 'flood', gflops: 12, mem: 220, acc: 85, meta: 700 },
+    { id: 'M09', name: 'Rác thải Nano', task: 'waste', gflops: 8.2, mem: 170, acc: 80, meta: 500 }
+  ];
+
+  const ZONE_DEFS = [
+    ['Trung tâm', 500, 350, 62, 1.6, 1.12], ['Hồ Bắc', 470, 205, 56, 1.0, 0.92], ['Đông Bắc', 665, 245, 56, 0.9, 0.9],
+    ['Phía Đông', 700, 410, 56, 1.0, 0.98], ['Phía Nam', 545, 520, 58, 1.1, 1.0], ['Tây Nam', 350, 480, 56, 0.9, 0.9],
+    ['Phía Tây', 310, 310, 56, 1.0, 0.96], ['Đô thị mới', 170, 180, 58, 0.7, 0.82], ['Sân bay', 420, 70, 52, 0.5, 0.78],
+    ['Cảng sông', 855, 155, 54, 0.6, 0.8], ['Công nghiệp', 870, 540, 60, 0.7, 0.84], ['Đại học', 180, 570, 56, 0.7, 0.88]
+  ];
+  const WORLD = { w: 1000, h: 700, ioc: { x: 500, y: 350 } };
+  const EPS = 1e-6;
+
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(rng) {
+    let u = 0, v = 0;
+    while (u === 0) u = rng();
+    v = rng();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function poisson(rng, lam) {
+    if (lam <= 0) return 0;
+    if (lam > 30) return Math.max(0, Math.round(lam + Math.sqrt(lam) * gauss(rng)));
+    const L = Math.exp(-lam);
+    let k = 0, p = 1;
+    do { k++; p *= rng(); } while (p > L);
+    return k - 1;
+  }
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  function pickW(rng, arr, key) {
+    let s = 0;
+    for (const a of arr) s += a[key];
+    let r = rng() * s;
+    for (const a of arr) { r -= a[key]; if (r <= 0) return a; }
+    return arr[arr.length - 1];
+  }
+  const pad = (n, w) => String(n).padStart(w, '0');
+
+  function diurnal(h) {
+    const g = (m, s) => Math.exp(-((h - m) * (h - m)) / (2 * s * s));
+    return clamp(0.12 + 0.95 * g(7.75, 1.3) + 0.5 * g(12, 2.2) + 1.0 * g(17.75, 1.5) + 0.3 * g(20.5, 1.4), 0, 1.15);
+  }
+
+  function newDevRt() {
+    const f = () => new Float64Array(NT);
+    return {
+      cams: [], flows: [], model: new Array(NT).fill(null), inMbps: 0, ingestFrac: 1, ov: 1,
+      demandRaw: f(), demand: f(), costW: f(), mbps: f(), nCam: new Int32Array(NT), local: f(), peer: f(), cloudReq: f(), cloud: f(),
+      excess: f(), drop: f(), sf: f(), used: 0, spare: 0, borrowed: 0, borrowFps: 0, peerInLeft: 0, peerOutLeft: 0, upLeft: 0,
+      metaMbps: 0, cloudMbps: 0, relayMbps: 0, peerMbps: 0, rho: 0, procMs: 0, lat: 0, power: 0, accSum: 0, fpsIn: 0, fpsDone: 0
+    };
+  }
+  function newZoneRt() {
+    return { act: 0.3, actMul: 1, bbF: 1, traffic: 0, s: 1, ev: new Float64Array(NT), cand: [], dem: 0, done: 0, devOn: 0, devN: 0, useSum: 0, crowd: false };
+  }
+
+  function defaultPolicy() {
+    return { tickSec: 60, failover: true, adaptive: true, order: 'peer', cloudCap: 40000, chaos: false, failRate: 2, mttrMin: 30, relayMbps: 0.5, maxQueueMs: 300 };
+  }
+
+  function reindex(S) {
+    S.devMap = new Map(); S.zoneMap = new Map(); S.modelMap = new Map();
+    for (const d of S.devices) { S.devMap.set(d.id, d); if (!d.rt) d.rt = newDevRt(); }
+    for (const z of S.zones) { S.zoneMap.set(z.id, z); if (!z.rt) z.rt = newZoneRt(); }
+    for (const m of S.models) S.modelMap.set(m.id, m);
+    for (const c of S.cams) if (!c.rt) c.rt = { host: null, fo: false, frac: 0, state: 'off', fa: 0 };
+  }
+
+  function blankRun(S) {
+    S.clock = 6 * 3600; S.tickN = 0; S.effects = []; S.hist = []; S.feed = [];
+    S.cum = { ev: new Float64Array(NT), miss: new Float64Array(NT), frames: 0, framesDone: 0, fails: 0 };
+    S.kpi = newKpi();
+    S.rng = makeRng((S.seed || 1) * 7919 + 13);
+  }
+
+  function newKpi() {
+    const f = () => new Float64Array(NT);
+    return {
+      camsOn: 0, camsOk: 0, camsPartial: 0, camsDrop: 0, camsLost: 0, camsFo: 0, devOn: 0, devOff: 0, devOver: 0, devBusy: 0,
+      tDemand: f(), tLocal: f(), tPeer: f(), tCloud: f(), tNet: f(), tNoHost: f(), tNoModel: f(), tOver: f(), tUnsent: f(), ev: f(), miss: f(),
+      demand: 0, local: 0, peer: 0, cloud: 0, net: 0, noHost: 0, noModel: 0, over: 0, unsent: 0, served: 0, delivered: 0,
+      videoMbps: 0, peerMbps: 0, upMbps: 0, metaMbps: 0, cloudMbps: 0, relayMbps: 0, storeMbps: 0,
+      latAvg: 0, latP95: 0, acc: 0, util: 0, powerKw: 0, evMin: 0, cntMin: 0, missMin: 0, cloudUse: 0, act: 0
+    };
+  }
+
+  function makeDevice(S, typeId, zone, x, y) {
+    const t = TYPE_MAP[typeId] || DEVICE_TYPES[0];
+    const id = 'E' + pad(S.nextDev++, 3);
+    return {
+      id, name: 'Biên ' + id, type: t.id, zone: zone.id, x, y, on: true, cap: t.cap, mem: t.mem, up: t.up, peer: t.peer, access: t.access,
+      lat: 8, loss: 0.2, pIdle: t.pIdle, pMax: t.pMax,
+      svc: { ingest: true, infer: true, track: t.cap >= 500, peer: true, cloud: true, publish: true, relay: false, storage: t.cap >= 2000 },
+      models: [], nbr: [], failUntil: 0, rt: newDevRt()
+    };
+  }
+  function makeCamera(S, dev, kind, rng) {
+    const id = 'C' + pad(S.nextCam++, 4);
+    const rr = rng();
+    const res = rr < 0.2 ? '720p' : rr < 0.75 ? '1080p' : rr < 0.93 ? '2K' : '4K';
+    const ang = rng() * Math.PI * 2, rad = 7 + rng() * 15;
+    return {
+      id, name: kind.name + ' ' + id, kind: kind.name, zone: dev ? dev.zone : S.zones[0].id, dev: dev ? dev.id : null,
+      x: dev ? clamp(dev.x + Math.cos(ang) * rad, 5, WORLD.w - 5) : 500, y: dev ? clamp(dev.y + Math.sin(ang) * rad, 5, WORLD.h - 5) : 350,
+      on: true, res, fps: 25, bitrate: RES[res].mbps, afps: 4, tasks: kind.tasks.slice(),
+      rt: { host: null, fo: false, frac: 0, state: 'off', fa: 0 }
+    };
+  }
+
+  function buildMesh(S, k) {
+    const devs = S.devices;
+    for (const d of devs) d.nbr = [];
+    k = clamp(Math.round(k), 0, 8);
+    S.kNbr = k;
+    if (!k) return;
+    for (const d of devs) {
+      const best = [];
+      for (const o of devs) {
+        if (o === d) continue;
+        const dx = o.x - d.x, dy = o.y - d.y, ds = dx * dx + dy * dy;
+        if (best.length < k) { best.push([ds, o]); best.sort((a, b) => a[0] - b[0]); }
+        else if (ds < best[k - 1][0]) { best[k - 1] = [ds, o]; best.sort((a, b) => a[0] - b[0]); }
+      }
+      for (const b of best) link(d, b[1]);
+    }
+  }
+  function link(a, b) {
+    if (!a || !b || a === b) return false;
+    if (!a.nbr.includes(b.id)) a.nbr.push(b.id);
+    if (!b.nbr.includes(a.id)) b.nbr.push(a.id);
+    return true;
+  }
+
+  function memUsed(S, d) {
+    let s = 0;
+    for (const id of d.models) { const m = S.modelMap.get(id); if (m) s += m.mem; }
+    return s;
+  }
+  function deployModel(S, devs, modelId) {
+    const m = S.modelMap.get(modelId);
+    const out = { ok: 0, noMem: 0, had: 0 };
+    if (!m) return out;
+    for (const d of devs) {
+      if (d.models.includes(modelId)) { out.had++; continue; }
+      if (memUsed(S, d) + m.mem > d.mem) { out.noMem++; continue; }
+      d.models.push(modelId); out.ok++;
+    }
+    return out;
+  }
+  function lightestFor(S, taskId) {
+    let best = null;
+    for (const m of S.models) if (m.task === taskId && (!best || m.gflops < best.gflops)) best = m;
+    return best;
+  }
+
+  function generate(opts) {
+    opts = opts || {};
+    const nDev = clamp(Math.round(opts.nDev || 500), 1, 2000), nCam = clamp(Math.round(opts.nCam == null ? 2000 : opts.nCam), 0, 8000);
+    const seed = Math.round(opts.seed || 2026), rng = makeRng(seed);
+    const S = { v: 1, seed, policy: defaultPolicy(), zones: [], models: DEFAULT_MODELS.map(m => Object.assign({}, m)), devices: [], cams: [], nextDev: 1, nextCam: 1, nextModel: 10, kNbr: 3 };
+    ZONE_DEFS.forEach((z, i) => S.zones.push({ id: 'Z' + pad(i + 1, 2), name: z[0], x: z[1], y: z[2], r: z[3], w: z[4], base: z[5], backbone: 100, lat: 6 + Math.round(Math.hypot(z[1] - 500, z[2] - 350) / 40), up: true, rt: newZoneRt() }));
+    for (let i = 0; i < nDev; i++) {
+      const z = pickW(rng, S.zones, 'w'), t = pickW(rng, DEVICE_TYPES, 'share');
+      let x = 0, y = 0;
+      for (let tr = 0; tr < 12; tr++) {
+        x = clamp(z.x + gauss(rng) * z.r * 0.62, 12, WORLD.w - 12); y = clamp(z.y + gauss(rng) * z.r * 0.55, 12, WORLD.h - 12);
+        let ok = true;
+        for (let j = S.devices.length - 1; j >= 0 && ok; j--) { const o = S.devices[j]; if (Math.abs(o.x - x) < 9 && Math.abs(o.y - y) < 9) ok = false; }
+        if (ok) break;
+      }
+      S.devices.push(makeDevice(S, t.id, z, x, y));
+    }
+    const wts = S.devices.map(d => ({ d, w: TYPE_MAP[d.type].w }));
+    for (let i = 0; i < nCam; i++) S.cams.push(makeCamera(S, pickW(rng, wts, 'w').d, pickW(rng, CAM_KINDS, 'w'), rng));
+    for (const z of S.zones) {
+      const n = S.devices.filter(d => d.zone === z.id).length;
+      z.backbone = Math.max(50, Math.round(n * 7 / 10) * 10);
+    }
+    reindex(S);
+    buildMesh(S, opts.k == null ? 3 : opts.k);
+    /* Triển khai mặc định: model nhẹ nhất cho mỗi nghiệp vụ camera cần, trừ rác thải để người dùng tự triển khai */
+    const needs = new Map();
+    for (const c of S.cams) { if (!needs.has(c.dev)) needs.set(c.dev, new Set()); for (const t of c.tasks) needs.get(c.dev).add(t); }
+    for (const d of S.devices) {
+      const set = needs.get(d.id);
+      if (!set) continue;
+      for (const t of set) { if (t === 'waste') continue; const m = lightestFor(S, t); if (m) deployModel(S, [d], m.id); }
+    }
+    blankRun(S);
+    return S;
+  }
+
+  function addEffect(S, type, zoneId, minutes) {
+    const until = S.clock + minutes * 60;
+    if (type === 'blackout') {
+      let n = 0;
+      for (const d of S.devices) if (d.zone === zoneId && d.on) { d.on = false; d.failUntil = until; n++; }
+      S.effects.push({ type, zone: zoneId, until });
+      return n;
+    }
+    if (type === 'random') {
+      let n = 0;
+      for (const d of S.devices) if (d.on && S.rng() < 0.1) { d.on = false; d.failUntil = until; n++; }
+      S.effects.push({ type, zone: null, until });
+      return n;
+    }
+    S.effects = S.effects.filter(e => !(e.type === type && e.zone === zoneId));
+    S.effects.push({ type, zone: zoneId, until });
+    return 0;
+  }
+  function restoreAll(S) {
+    S.effects = [];
+    for (const d of S.devices) { d.on = true; d.failUntil = 0; }
+    for (const z of S.zones) z.up = true;
+  }
+
+  /* ===== Một bước mô phỏng ===== */
+  /* dry = tính lại trạng thái sau khi đổi cấu hình, không trôi thời gian và không sinh sự kiện */
+  function tick(S, dry) {
+    const P = S.policy, devs = S.devices, cams = S.cams, zones = S.zones, rng = S.rng;
+    const sec = dry ? 0 : P.tickSec, prevK = S.kpi;
+    if (!dry) S.tickN++;
+    S.clock += sec;
+    const dtH = sec / 3600, hour = (S.clock / 3600) % 24;
+    const K = S.kpi = newKpi();
+
+    S.effects = S.effects.filter(e => e.until > S.clock);
+    let rain = false;
+    for (const z of zones) { const r = z.rt; r.actMul = 1; r.bbF = 1; r.traffic = 0; r.s = 1; r.ev.fill(0); r.cand.length = 0; r.dem = 0; r.done = 0; r.devOn = 0; r.devN = 0; r.useSum = 0; r.crowd = false; }
+    for (const e of S.effects) {
+      if (e.type === 'rain') rain = true;
+      const z = e.zone && S.zoneMap.get(e.zone);
+      if (!z) continue;
+      if (e.type === 'crowd') { z.rt.actMul = 1.9; z.rt.crowd = true; }
+      else if (e.type === 'cable') z.rt.bbF = 0.05;
+    }
+    const base = diurnal(hour);
+    let actSum = 0;
+    for (const z of zones) { z.rt.act = clamp(base * z.base * z.rt.actMul * (rain ? 0.85 : 1) + (rng() - 0.5) * 0.05, 0.04, 2); actSum += z.rt.act; }
+    K.act = zones.length ? actSum / zones.length : 0;
+
+    const pFail = P.chaos ? (P.failRate / 100) * dtH : 0;
+    for (const d of devs) {
+      if (d.failUntil && S.clock >= d.failUntil) { d.on = true; d.failUntil = 0; }
+      else if (pFail && d.on && rng() < pFail) {
+        d.on = false; d.failUntil = S.clock + P.mttrMin * 60 * (0.5 + rng()); S.cum.fails++;
+        pushFeed(S, { sev: 2, sys: true, title: 'Thiết bị ' + d.id + ' mất kết nối', where: zoneName(S, d.zone), dev: d.id });
+      }
+      const r = d.rt;
+      r.cams.length = 0; r.flows.length = 0; r.inMbps = 0; r.ingestFrac = 1;
+      r.demandRaw.fill(0); r.demand.fill(0); r.costW.fill(0); r.mbps.fill(0); r.nCam.fill(0); r.local.fill(0); r.peer.fill(0);
+      r.cloudReq.fill(0); r.cloud.fill(0); r.excess.fill(0); r.drop.fill(0); r.sf.fill(0);
+      r.used = 0; r.spare = 0; r.borrowed = 0; r.borrowFps = 0; r.peerInLeft = 0; r.peerOutLeft = 0; r.upLeft = 0;
+      r.metaMbps = 0; r.cloudMbps = 0; r.relayMbps = 0; r.peerMbps = 0; r.rho = 0; r.procMs = 0; r.lat = 0; r.power = 0; r.accSum = 0; r.fpsIn = 0; r.fpsDone = 0;
+    }
+
+    const cloudM = new Array(NT).fill(null);
+    for (const m of S.models) { const i = TASK_IDX[m.task]; if (i !== undefined && (!cloudM[i] || m.acc > cloudM[i].acc)) cloudM[i] = m; }
+
+    /* 1. Camera tìm thiết bị thu nhận, có dự phòng sang láng giềng */
+    for (const c of cams) {
+      const cr = c.rt;
+      cr.host = null; cr.fo = false; cr.frac = 0; cr.state = 'off'; cr.fa = 0;
+      if (!c.on) continue;
+      K.camsOn++;
+      const d = c.dev ? S.devMap.get(c.dev) : null;
+      let host = null;
+      if (d && d.on && d.svc.ingest) host = d;
+      else if (d && P.failover) {
+        for (const nid of d.nbr) { const n = S.devMap.get(nid); if (n && n.on && n.svc.ingest) { host = n; cr.fo = true; break; } }
+      }
+      const z = S.zoneMap.get(c.zone), act = z ? z.rt.act : 0.5;
+      const fa = c.afps * (P.adaptive ? 0.35 + 0.65 * Math.min(act, 1.4) : 1);
+      cr.fa = fa; cr.host = host;
+      if (!host) {
+        cr.state = 'lost'; K.camsLost++;
+        for (const t of c.tasks) {
+          const i = TASK_IDX[t];
+          if (i === undefined) continue;
+          K.tDemand[i] += fa; K.tNoHost[i] += fa; K.miss[i] += TASKS[i].rate * act * dtH;
+          if (z) z.rt.dem += fa;
+        }
+        continue;
+      }
+      if (cr.fo) K.camsFo++;
+      host.rt.cams.push(c); host.rt.inMbps += c.bitrate;
+    }
+
+    /* 2. Nghẽn đường truy nhập, nhu cầu theo nghiệp vụ, chọn model, cấp phát tại biên */
+    for (const d of devs) {
+      const z = S.zoneMap.get(d.zone);
+      if (z) z.rt.devN++;
+      if (!d.on) { K.devOff++; continue; }
+      K.devOn++;
+      if (z) z.rt.devOn++;
+      const r = d.rt;
+      r.ingestFrac = (r.inMbps > d.access ? d.access / r.inMbps : 1) * (1 - clamp(d.loss, 0, 100) / 100);
+      for (const c of r.cams) {
+        const rf = (RES[c.res] || RES['1080p']).f, fa = c.rt.fa, f = fa * r.ingestFrac;
+        for (const t of c.tasks) {
+          const i = TASK_IDX[t];
+          if (i === undefined) continue;
+          r.demandRaw[i] += fa; r.demand[i] += f; r.costW[i] += f * rf; r.mbps[i] += c.bitrate * r.ingestFrac; r.nCam[i]++;
+        }
+      }
+      for (let i = 0; i < NT; i++) r.model[i] = null;
+      if (d.svc.infer) for (const mid of d.models) {
+        const m = S.modelMap.get(mid);
+        if (!m) continue;
+        const i = TASK_IDX[m.task];
+        if (i !== undefined && (!r.model[i] || m.gflops < r.model[i].gflops)) r.model[i] = m;
+      }
+      r.ov = d.svc.track ? 1.1 : 1;
+      let total = 0, meta = 0;
+      for (let i = 0; i < NT; i++) if (r.model[i] && r.demand[i] > 0) total += r.costW[i] * r.model[i].gflops * r.ov;
+      const sc = total > d.cap ? d.cap / total : 1;
+      for (let i = 0; i < NT; i++) {
+        const m = r.model[i];
+        if (m && r.demand[i] > 0) {
+          r.local[i] = r.demand[i] * sc;
+          meta += r.local[i] * m.meta * 8 / 1e6;
+          r.accSum += r.local[i] * m.acc * (TASKS[i].track && !d.svc.track ? 0.9 : 1);
+        }
+        r.excess[i] = r.demand[i] - r.local[i];
+      }
+      r.used = Math.min(total, d.cap); r.spare = d.cap - r.used;
+      r.peerInLeft = d.svc.peer ? d.peer : 0; r.peerOutLeft = r.peerInLeft;
+      r.metaMbps = d.svc.publish ? Math.min(meta, d.up) : 0;
+      r.upLeft = Math.max(0, d.up - r.metaMbps);
+    }
+
+    /* 3. Chia tải liên biên một chặng */
+    function peerStep() {
+      const n = devs.length, start = S.tickN % Math.max(n, 1);
+      for (let k = 0; k < n; k++) {
+        const d = devs[(start + k) % n];
+        if (!d.on || !d.svc.peer) continue;
+        const r = d.rt;
+        let any = false;
+        for (let i = 0; i < NT; i++) if (r.excess[i] > EPS) { any = true; break; }
+        if (!any) continue;
+        const nb = [];
+        for (const id of d.nbr) { const x = S.devMap.get(id); if (x && x.on && x.svc.peer && x.svc.infer && x.rt.spare > EPS && x.rt.peerInLeft > EPS) nb.push(x); }
+        if (!nb.length) continue;
+        nb.sort((a, b) => b.rt.spare - a.rt.spare);
+        for (let i = 0; i < NT; i++) {
+          let e = r.excess[i];
+          if (e <= EPS) continue;
+          const rf = r.costW[i] / r.demand[i], mb = Math.max(r.mbps[i] / r.demand[i], 1e-6);
+          for (const x of nb) {
+            const xr = x.rt, m = xr.model[i];
+            if (!m) continue;
+            const cpf = m.gflops * rf * xr.ov;
+            const q = Math.min(e, xr.spare / cpf, r.peerOutLeft / mb, xr.peerInLeft / mb);
+            if (!(q > EPS)) continue;
+            e -= q; xr.spare -= q * cpf; xr.used += q * cpf; xr.borrowed += q * cpf; xr.borrowFps += q;
+            r.peerOutLeft -= q * mb; xr.peerInLeft -= q * mb; r.peer[i] += q; r.peerMbps += q * mb;
+            r.accSum += q * m.acc * (TASKS[i].track && !x.svc.track ? 0.9 : 1);
+            r.flows.push({ to: x, fps: q, mbps: q * mb, task: i });
+            if (e <= EPS) break;
+          }
+          r.excess[i] = e;
+        }
+      }
+    }
+    /* 4. Đẩy phần còn lại lên đám mây qua đường lên */
+    function cloudStep() {
+      for (const d of devs) {
+        if (!d.on || !d.svc.cloud) continue;
+        const z = S.zoneMap.get(d.zone);
+        if (!z || !z.up) continue;
+        const r = d.rt;
+        for (let i = 0; i < NT; i++) {
+          const e = r.excess[i];
+          if (e <= EPS || !cloudM[i]) continue;
+          const mb = Math.max(r.mbps[i] / r.demand[i], 1e-6), q = Math.min(e, r.upLeft / mb);
+          if (!(q > EPS)) continue;
+          r.cloudReq[i] += q; r.excess[i] = e - q; r.upLeft -= q * mb; r.cloudMbps += q * mb;
+        }
+      }
+    }
+    if (P.order === 'peer') { peerStep(); cloudStep(); }
+    else if (P.order === 'cloud') { cloudStep(); peerStep(); }
+
+    /* 5. Video về trung tâm, nghẽn trục khu vực, năng lực đám mây */
+    let cloudCost = 0;
+    for (const d of devs) {
+      if (!d.on) continue;
+      const r = d.rt, z = S.zoneMap.get(d.zone);
+      if (d.svc.relay && z && z.up) r.relayMbps = Math.min(r.cams.length * P.relayMbps * r.ingestFrac, r.upLeft);
+      if (z) z.rt.traffic += r.metaMbps + r.cloudMbps + r.relayMbps;
+    }
+    for (const z of zones) {
+      const cap = z.up ? z.backbone * z.rt.bbF : 0;
+      z.rt.s = z.rt.traffic > cap ? (z.rt.traffic > 0 ? cap / z.rt.traffic : 1) : 1;
+    }
+    for (const d of devs) {
+      if (!d.on) continue;
+      const r = d.rt, z = S.zoneMap.get(d.zone), s = z ? z.rt.s : 0;
+      for (let i = 0; i < NT; i++) if (r.cloudReq[i] > 0) cloudCost += r.cloudReq[i] * s * cloudM[i].gflops * (r.costW[i] / r.demand[i]);
+    }
+    const sC = cloudCost > P.cloudCap ? P.cloudCap / cloudCost : 1;
+    K.cloudUse = P.cloudCap > 0 ? Math.min(cloudCost, P.cloudCap) / P.cloudCap : 0;
+
+    /* 6. Tổng hợp theo thiết bị: rớt, độ trễ, công suất, sự kiện */
+    const lats = [];
+    let latW = 0, latS = 0, accS = 0, procS = 0, utilS = 0;
+    for (const d of devs) {
+      if (!d.on) continue;
+      const r = d.rt, z = S.zoneMap.get(d.zone), s = z ? z.rt.s : 0, zUp = !!(z && z.up);
+      const pub = d.svc.publish && zUp ? 1 : 0, act = z ? z.rt.act : 0.5;
+      r.rho = d.cap > 0 ? r.used / d.cap : 0;
+      r.power = d.pIdle + (d.pMax - d.pIdle) * clamp(r.rho, 0, 1);
+      K.powerKw += r.power / 1000;
+      utilS += r.rho;
+      if (z) z.rt.useSum += r.rho;
+      if (r.rho >= 0.97) K.devOver++; else if (r.rho >= 0.8) K.devBusy++;
+      let fLocal = 0, fPeer = 0, fCloud = 0, fIn = 0;
+      for (let i = 0; i < NT; i++) {
+        const dem = r.demandRaw[i];
+        if (!(dem > 0)) continue;
+        const cl = r.cloudReq[i] * s * sC;
+        r.cloud[i] = cl;
+        r.drop[i] = Math.max(0, r.excess[i] + r.cloudReq[i] - cl);
+        if (cl > 0) r.accSum += cl * cloudM[i].acc;
+        const edge = r.local[i] + r.peer[i], delivered = edge * pub + cl;
+        r.sf[i] = clamp(delivered / dem, 0, 1);
+        fLocal += r.local[i]; fPeer += r.peer[i]; fCloud += cl; fIn += dem;
+        K.tDemand[i] += dem; K.tLocal[i] += r.local[i]; K.tPeer[i] += r.peer[i]; K.tCloud[i] += cl;
+        K.tNet[i] += dem - r.demand[i]; K.tUnsent[i] += edge * (1 - pub);
+        if (r.model[i]) K.tOver[i] += r.drop[i]; else K.tNoModel[i] += r.drop[i];
+        const boost = (i === TASK_IDX.flood && rain ? 60 : 1) * (i === TASK_IDX.crowd && z && z.rt.crowd ? 8 : 1);
+        const lam = r.nCam[i] * TASKS[i].rate * (TASKS[i].sev === 3 ? 1 : act) * boost * dtH;
+        K.miss[i] += lam * (1 - r.sf[i]);
+        if (z) { z.rt.ev[i] += lam * r.sf[i]; if (r.sf[i] > 0.05 && TASKS[i].kind === 'alert') z.rt.cand.push(d); z.rt.dem += dem; z.rt.done += delivered; }
+      }
+      r.fpsIn = fIn; r.fpsDone = fLocal + fPeer + fCloud;
+      accS += r.accSum; procS += r.fpsDone;
+      K.videoMbps += r.inMbps * r.ingestFrac; K.peerMbps += r.peerMbps;
+      const up = r.metaMbps + (r.cloudMbps + r.relayMbps) * s;
+      K.upMbps += up; K.metaMbps += r.metaMbps; K.cloudMbps += r.cloudMbps * s; K.relayMbps += r.relayMbps * s;
+      if (d.svc.storage) K.storeMbps += r.inMbps * r.ingestFrac;
+      const here = fLocal + r.borrowFps;
+      const svc = here > EPS ? 1000 * (r.used / here) / d.cap : 0;
+      r.procMs = svc + (r.rho >= 0.985 ? P.maxQueueMs : Math.min(P.maxQueueMs, svc * r.rho / (1 - r.rho)));
+    }
+    for (const d of devs) {
+      if (!d.on) continue;
+      const r = d.rt, z = S.zoneMap.get(d.zone), back = d.lat + (z ? z.lat : 0);
+      let w = 0, sum = 0;
+      let fl = 0;
+      for (let i = 0; i < NT; i++) fl += r.local[i];
+      if (fl > EPS) { const l = 11 + r.procMs + back; lats.push([l, fl]); w += fl; sum += l * fl; }
+      for (const f of r.flows) { const l = 25 + f.to.rt.procMs + back; lats.push([l, f.fps]); w += f.fps; sum += l * f.fps; }
+      let fc = 0;
+      for (let i = 0; i < NT; i++) fc += r.cloud[i];
+      if (fc > EPS) { const l = 17 + 800 / Math.max(d.up, 1) + back + (z && z.rt.s < 1 ? 400 : 0); lats.push([l, fc]); w += fc; sum += l * fc; }
+      r.lat = w > EPS ? sum / w : 0;
+      latW += w; latS += sum;
+      for (const c of r.cams) {
+        let a = 0, n = 0;
+        for (const t of c.tasks) { const i = TASK_IDX[t]; if (i !== undefined) { a += r.sf[i]; n++; } }
+        const fr = n ? a / n : 1, cr = c.rt;
+        cr.frac = fr;
+        if (fr >= 0.95) { cr.state = 'ok'; K.camsOk++; } else if (fr >= 0.05) { cr.state = 'partial'; K.camsPartial++; } else { cr.state = 'drop'; K.camsDrop++; }
+      }
+    }
+    K.latAvg = latW > EPS ? latS / latW : 0;
+    if (lats.length) {
+      lats.sort((a, b) => a[0] - b[0]);
+      let acc = 0;
+      const tgt = latW * 0.95;
+      K.latP95 = lats[lats.length - 1][0];
+      for (const p of lats) { acc += p[1]; if (acc >= tgt) { K.latP95 = p[0]; break; } }
+    }
+    K.acc = procS > EPS ? accS / procS : 0;
+    K.util = K.devOn ? utilS / K.devOn : 0;
+
+    for (let i = 0; i < NT; i++) {
+      K.demand += K.tDemand[i]; K.local += K.tLocal[i]; K.peer += K.tPeer[i]; K.cloud += K.tCloud[i]; K.net += K.tNet[i];
+      K.noHost += K.tNoHost[i]; K.noModel += K.tNoModel[i]; K.over += K.tOver[i]; K.unsent += K.tUnsent[i];
+    }
+    K.served = K.local + K.peer + K.cloud; K.delivered = K.served - K.unsent;
+    S.cum.frames += K.demand * sec; S.cum.framesDone += K.delivered * sec;
+
+    /* 7. Sinh sự kiện về IOC */
+    const fresh = [];
+    for (const z of zones) {
+      for (let i = 0; i < NT; i++) {
+        const lam = z.rt.ev[i];
+        if (!(lam > 0)) continue;
+        const k = poisson(rng, lam);
+        if (!k) continue;
+        K.ev[i] += k; S.cum.ev[i] += k;
+        const T = TASKS[i];
+        if (T.kind !== 'alert') continue;
+        const cand = z.rt.cand.filter(d => d.rt.sf[i] > 0.05 && d.rt.nCam[i] > 0);
+        if (!cand.length) continue;
+        for (let j = 0; j < Math.min(k, T.sev === 3 ? 3 : 1); j++) {
+          const d = cand[Math.floor(rng() * cand.length)], r = d.rt;
+          const cs = r.cams.filter(c => c.tasks.includes(T.id));
+          if (!cs.length) continue;
+          const c = cs[Math.floor(rng() * cs.length)];
+          const tot = r.local[i] + r.peer[i] + r.cloud[i], u = rng() * tot;
+          const path = u < r.local[i] ? 'tại biên ' + d.id : u < r.local[i] + r.peer[i] ? 'liên biên từ ' + d.id : 'đám mây';
+          fresh.push({ sev: T.sev, title: T.msgs[Math.floor(rng() * T.msgs.length)], task: T.id, cam: c.id, dev: d.id, where: z.name, path });
+        }
+      }
+    }
+    fresh.sort((a, b) => b.sev - a.sev);
+    for (const f of fresh.slice(0, 7).reverse()) pushFeed(S, f);
+    let evAll = 0, cntAll = 0, missAll = 0;
+    for (let i = 0; i < NT; i++) {
+      S.cum.miss[i] += K.miss[i];
+      if (TASKS[i].kind === 'alert') { evAll += K.ev[i]; missAll += K.miss[i]; } else cntAll += K.ev[i];
+    }
+    if (dry) { K.evMin = prevK.evMin || 0; K.cntMin = prevK.cntMin || 0; K.missMin = prevK.missMin || 0; K.ev.set(prevK.ev); }
+    else { K.evMin = evAll / (sec / 60); K.cntMin = cntAll / (sec / 60); K.missMin = missAll / (sec / 60); }
+
+    if (dry && S.hist.length) S.hist.pop();
+    S.hist.push({ t: S.clock, demand: K.demand, local: K.local, peer: K.peer, cloud: K.cloud, drop: K.demand - K.served, latAvg: K.latAvg, latP95: K.latP95, up: K.upMbps, util: K.util, act: K.act });
+    if (S.hist.length > 288) S.hist.shift();
+    return K;
+  }
+
+  function zoneName(S, id) { const z = S.zoneMap.get(id); return z ? z.name : 'Chưa gán'; }
+  function pushFeed(S, e) { e.t = S.clock; S.feed.unshift(e); if (S.feed.length > 120) S.feed.length = 120; }
+
+  return { TYPE_MAP, WORLD, generate, tick, blankRun, addEffect, restoreAll, zoneName, clamp };
+})();
+/* ===== Giao diện rút gọn: một màn hình ===== */
+(function () {
+  'use strict';
+  const { TYPE_MAP, WORLD, clamp } = TB;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nf0 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+  const nf1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const n0 = v => nf0.format(isFinite(v) ? v : 0);
+  const n1 = v => nf1.format(isFinite(v) ? v : 0);
+  const p2 = n => String(n).padStart(2, '0');
+  const hm = t => p2(Math.floor((t % 86400) / 3600)) + ':' + p2(Math.floor((t % 3600) / 60));
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FONT = 'system-ui, "Segoe UI", Roboto, sans-serif';
+
+  const SIZES = { small: { nDev: 100, nCam: 400 }, mid: { nDev: 500, nCam: 2000 }, big: { nDev: 1500, nCam: 6000 } };
+  const SCEN_MIN = 90;   /* mỗi tình huống kéo dài 90 phút mô phỏng */
+  const SCEN = [
+    ['peak', 'Giờ cao điểm', 'Nhảy đồng hồ tới 17:15 để xem tải đỉnh'],
+    ['rain', 'Mưa lớn', 'Cảnh báo ngập tăng ở mọi khu vực'],
+    ['crowd', 'Đông người', 'Mức hoạt động tại khu vực đã chọn tăng gần gấp đôi'],
+    ['cable', 'Suy hao trục', 'Trục của khu vực đã chọn chỉ còn 5% băng thông'],
+    ['blackout', 'Mất điện', 'Mọi thiết bị trong khu vực đã chọn tắt'],
+    ['random', 'Hỏng 10%', '10% thiết bị toàn thành phố tắt ngẫu nhiên'],
+    ['restore', 'Khôi phục', 'Bật lại mọi thiết bị, xóa tình huống đang chạy']
+  ];
+  const FX_NAME = { rain: 'Mưa lớn', crowd: 'Đông người', cable: 'Suy hao trục', blackout: 'Mất điện', random: 'Hỏng ngẫu nhiên' };
+
+  let S = null, running = !reduced, speed = 4;
+  const last = {};
+
+  let toastT = 0;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg; el.style.display = 'block';
+    clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, 3500);
+  }
+
+  /* ---------- chỉ số tổng quan ---------- */
+  const KPI = [['cam', 'Camera được phân tích'], ['fps', 'Khung hình phân tích'], ['lat', 'Độ trễ trung bình · P95'], ['dev', 'Thiết bị biên'], ['ev', 'Cảnh báo về IOC']];
+  $('#kpis').innerHTML = KPI.map(k => '<div class="kpi"><div class="lab">' + k[1] + '</div><div class="val" id="k-' + k[0] + '"></div><div class="sub" id="ks-' + k[0] + '"></div></div>').join('');
+  function renderKpis() {
+    const K = S.kpi, rate = K.demand > 0 ? K.delivered / K.demand : 1;
+    const lvl = rate >= 0.98 ? 'good' : rate >= 0.9 ? 'warn' : 'crit';
+    const set = (id, html) => { const el = $('#' + id); if (el._h !== html) { el.innerHTML = html; el._h = html; } };
+    set('k-cam', n0(K.camsOk) + '<small>trên ' + n0(S.cams.length) + '</small>');
+    set('ks-cam', n0(K.camsPartial) + ' một phần · ' + n0(K.camsDrop + K.camsLost) + ' không phân tích');
+    set('k-fps', n0(K.delivered) + '<small>khung/s</small><span class="pill ' + lvl + '">' + n1(rate * 100) + '%</span>');
+    set('ks-fps', 'nhu cầu ' + n0(K.demand) + ' · rớt ' + n0(K.demand - K.delivered) + ' khung/s');
+    set('k-lat', n0(K.latAvg) + '<small>·</small>' + n0(K.latP95) + '<small>ms</small>');
+    set('ks-lat', 'camera tới kết quả tại IOC');
+    set('k-dev', n0(K.devOn) + '<small>bật trên ' + n0(S.devices.length) + '</small>');
+    set('ks-dev', n0(K.devOver) + ' quá tải · tải trung bình ' + n0(K.util * 100) + '%');
+    set('k-ev', n0(K.evMin) + '<small>mỗi phút</small>');
+    set('ks-ev', 'ước bỏ sót ' + n1(K.missMin) + ' mỗi phút');
+    $('#clk-day').textContent = 'Ngày ' + (Math.floor(S.clock / 86400) + 1);
+    $('#clk-hm').textContent = hm(S.clock);
+    $('#clk-act').textContent = 'mức hoạt động ' + n0(K.act * 100) + '%';
+  }
+
+  function refresh(force) {
+    const now = performance.now();
+    const due = (k, ms) => { if (force || !last[k] || now - last[k] >= ms) { last[k] = now; return true; } return false; };
+    if (due('kpi', 120)) renderKpis();
+    if (due('side', 450)) renderSide();
+  }
+
+  /* ---------- vòng lặp mô phỏng ---------- */
+  let acc = 0, lastTs = 0;
+  function frame(ts) {
+    const dt = Math.min(0.1, (ts - lastTs) / 1000 || 0);
+    lastTs = ts;
+    if (running) {
+      acc += dt * speed;
+      let n = 0;
+      while (acc >= 1 && n < 6) { TB.tick(S); acc -= 1; n++; }
+      if (acc > 6) acc = 0;
+      if (n) refresh(false);
+    }
+    drawMap(ts);
+    requestAnimationFrame(frame);
+  }
+  function setRunning(on) {
+    running = on;
+    const b = $('#btn-run');
+    b.textContent = on ? 'Tạm dừng' : 'Chạy mô phỏng';
+    b.classList.toggle('primary', !on);
+  }
+
+  /* ---------- bản đồ ---------- */
+  const M = { cv: $('#map'), ctx: null, W: 0, H: 0, dpr: 1, sc: 1, base: 1, ox: 0, oy: 0, drag: null, C: {} };
+  const TAU = Math.PI * 2;
+  const DEV_R = [3, 3.8, 3.8, 4.8, 6.2];
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
+    for (const k of ['bg', 'surface', 'ink', 'ink-2', 'ink-3', 'line', 'accent', 'good', 'warn', 'serious', 'crit', 's1', 's2', 's3', 'zone']) M.C[k.replace('-', '')] = g('--' + k);
+  }
+  function mapFit() {
+    M.base = Math.min(M.W / WORLD.w, M.H / WORLD.h) * 0.97;
+    M.sc = M.base; M.ox = (M.W - WORLD.w * M.sc) / 2; M.oy = (M.H - WORLD.h * M.sc) / 2;
+  }
+  function mapResize() {
+    const w = $('#mapwrap'), W = w.clientWidth, H = w.clientHeight;
+    if (!W || !H) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (W === M.W && H === M.H && dpr === M.dpr) return;
+    M.W = W; M.H = H; M.dpr = dpr;
+    M.cv.width = Math.round(W * dpr); M.cv.height = Math.round(H * dpr);
+    M.ctx = M.cv.getContext('2d');
+    mapFit();
+  }
+  const X = x => M.ox + x * M.sc, Y = y => M.oy + y * M.sc;
+  function zoomAt(px, py, f) {
+    const ns = clamp(M.sc * f, M.base * 0.7, M.base * 16), wx = (px - M.ox) / M.sc, wy = (py - M.oy) / M.sc;
+    M.sc = ns; M.ox = px - wx * ns; M.oy = py - wy * ns;
+  }
+  function focusOn(x, y, zoom) { M.sc = M.base * zoom; M.ox = M.W / 2 - x * M.sc; M.oy = M.H / 2 - y * M.sc; }
+  function loadColor(d) {
+    const r = d.rt.rho, C = M.C;
+    return r >= 0.97 ? C.crit : r >= 0.8 ? C.serious : r >= 0.5 ? C.warn : C.good;
+  }
+  const outside = (x, y, m) => x < -m || y < -m || x > M.W + m || y > M.H + m;
+
+  function drawMap(ts) {
+    const c = M.ctx;
+    if (!c) { mapResize(); return; }
+    const C = M.C, zf = M.sc / M.base, sc = M.sc;
+    c.setTransform(M.dpr, 0, 0, M.dpr, 0, 0);
+    c.fillStyle = C.bg; c.fillRect(0, 0, M.W, M.H);
+    const ioc = WORLD.ioc, ix = X(ioc.x), iy = Y(ioc.y);
+    const anim = running && !reduced, ph = ts * 0.00035 * Math.min(3, 0.6 + speed / 6);
+
+    /* khu vực và trục về IOC */
+    for (const z of S.zones) {
+      c.beginPath(); c.arc(X(z.x), Y(z.y), z.r * 1.7 * sc, 0, TAU); c.fillStyle = C.zone; c.fill();
+      if (!z.up || z.rt.bbF < 1) { c.setLineDash([5, 4]); c.strokeStyle = C.crit; c.lineWidth = 1.5; c.stroke(); c.setLineDash([]); }
+    }
+    for (const z of S.zones) {
+      const cap = z.up ? z.backbone * z.rt.bbF : 0, u = cap > 0 ? z.rt.traffic / cap : 1;
+      c.beginPath(); c.moveTo(X(z.x), Y(z.y)); c.lineTo(ix, iy);
+      c.strokeStyle = !z.up || u >= 1 ? C.crit : u >= 0.8 ? C.serious : C.ink3;
+      c.globalAlpha = 0.55; c.lineWidth = 1.2 + Math.min(4, z.backbone / 160); c.stroke(); c.globalAlpha = 1;
+    }
+    /* lưới liên biên */
+    c.beginPath();
+    for (const d of S.devices) for (const nid of d.nbr) {
+      if (d.id >= nid) continue;
+      const n = S.devMap.get(nid);
+      if (n) { c.moveTo(X(d.x), Y(d.y)); c.lineTo(X(n.x), Y(n.y)); }
+    }
+    c.strokeStyle = C.line; c.lineWidth = 1; c.stroke();
+    /* dây camera khi phóng to */
+    if (zf >= 2.4) {
+      c.beginPath();
+      for (const cam of S.cams) {
+        const h = cam.rt.host || (cam.dev && S.devMap.get(cam.dev));
+        if (!h || outside(X(cam.x), Y(cam.y), 20)) continue;
+        c.moveTo(X(cam.x), Y(cam.y)); c.lineTo(X(h.x), Y(h.y));
+      }
+      c.strokeStyle = C.s1; c.globalAlpha = 0.28; c.lineWidth = 0.8; c.stroke(); c.globalAlpha = 1;
+    }
+    /* luồng: lên đám mây và chia tải liên biên */
+    c.beginPath();
+    for (const d of S.devices) {
+      if (!d.on || d.rt.cloudMbps < 0.05) continue;
+      const z = S.zoneMap.get(d.zone);
+      if (z) { c.moveTo(X(d.x), Y(d.y)); c.lineTo(X(z.x), Y(z.y)); }
+    }
+    c.strokeStyle = C.s3; c.globalAlpha = 0.3; c.lineWidth = 1; c.stroke();
+    c.strokeStyle = C.s2; c.globalAlpha = 0.85;
+    for (const d of S.devices) {
+      if (!d.on) continue;
+      for (const f of d.rt.flows) {
+        c.beginPath(); c.moveTo(X(d.x), Y(d.y)); c.lineTo(X(f.to.x), Y(f.to.y));
+        c.lineWidth = 1 + Math.min(3, f.fps / 6); c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
+    if (anim) {
+      let k = 0;
+      c.fillStyle = C.s2;
+      for (const d of S.devices) {
+        if (!d.on) continue;
+        for (const f of d.rt.flows) {
+          const t = (ph * 1.6 + k++ * 0.37) % 1;
+          c.fillRect(X(d.x + (f.to.x - d.x) * t) - 1.8, Y(d.y + (f.to.y - d.y) * t) - 1.8, 3.6, 3.6);
+        }
+      }
+      c.fillStyle = C.s3;
+      for (const d of S.devices) {
+        if (!d.on || d.rt.cloudMbps < 0.05) continue;
+        const z = S.zoneMap.get(d.zone);
+        if (!z) continue;
+        const t = (ph + k++ * 0.23) % 1;
+        c.fillRect(X(d.x + (z.x - d.x) * t) - 1.5, Y(d.y + (z.y - d.y) * t) - 1.5, 3, 3);
+      }
+      for (const z of S.zones) {
+        if (!z.up) continue;
+        const n = clamp(Math.round(z.rt.traffic / 60), 1, 7);
+        for (let j = 0; j < n; j++) {
+          const t = (ph * 0.8 + j / n) % 1;
+          c.beginPath(); c.arc(X(z.x + (ioc.x - z.x) * t), Y(z.y + (ioc.y - z.y) * t), 2.4, 0, TAU); c.fill();
+        }
+      }
+    }
+    /* camera: xám đáp ứng đủ, vàng một phần, đỏ không phân tích */
+    const s = clamp(1.6 * Math.pow(zf, 0.55), 1.6, 5), hs = s / 2;
+    for (const p of [['ok', C.ink3, 0.75], ['partial', C.warn, 1], ['drop', C.crit, 1]]) {
+      c.fillStyle = p[1]; c.globalAlpha = p[2];
+      for (const cam of S.cams) if (cam.rt.state === p[0]) c.fillRect(X(cam.x) - hs, Y(cam.y) - hs, s, s);
+    }
+    c.globalAlpha = 1; c.lineWidth = 1;
+    for (const cam of S.cams) {
+      const st = cam.rt.state;
+      if (st !== 'lost' && st !== 'off') continue;
+      c.strokeStyle = st === 'lost' ? C.crit : C.ink3;
+      c.strokeRect(X(cam.x) - hs, Y(cam.y) - hs, s, s);
+    }
+    /* thiết bị biên */
+    const rs = clamp(Math.pow(zf, 0.6), 1, 3.2);
+    for (const d of S.devices) {
+      const x = X(d.x), y = Y(d.y);
+      if (outside(x, y, 20)) continue;
+      const r = DEV_R[TYPE_MAP[d.type].size] * rs;
+      c.beginPath(); c.arc(x, y, r, 0, TAU);
+      if (d.on) {
+        c.fillStyle = loadColor(d); c.fill();
+        c.strokeStyle = C.surface; c.lineWidth = 1.2; c.stroke();
+      } else {
+        c.fillStyle = C.bg; c.fill(); c.strokeStyle = C.ink3; c.lineWidth = 1.5; c.stroke();
+        c.beginPath(); c.moveTo(x - r * 0.55, y - r * 0.55); c.lineTo(x + r * 0.55, y + r * 0.55); c.stroke();
+      }
+    }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (zf >= 3.2) {
+      c.font = '500 11px ' + FONT; c.fillStyle = C.ink;
+      for (const d of S.devices) {
+        const x = X(d.x), y = Y(d.y);
+        if (!outside(x, y, 0)) c.fillText(d.id, x, y - DEV_R[TYPE_MAP[d.type].size] * rs - 9);
+      }
+    }
+    /* nút khu vực và IOC */
+    c.font = '600 11.5px ' + FONT;
+    for (const z of S.zones) {
+      const x = X(z.x), y = Y(z.y), ly = y - z.r * 1.7 * sc + 12, tw = c.measureText(z.name).width + 10;
+      c.fillStyle = C.surface; c.strokeStyle = C.ink2; c.lineWidth = 1.5;
+      c.beginPath(); c.rect(x - 5, y - 5, 10, 10); c.fill(); c.stroke();
+      c.globalAlpha = 0.85; c.fillRect(x - tw / 2, ly - 9, tw, 18); c.globalAlpha = 1;
+      c.fillStyle = C.ink2; c.fillText(z.name, x, ly);
+    }
+    c.beginPath(); c.moveTo(ix, iy - 13); c.lineTo(ix + 13, iy); c.lineTo(ix, iy + 13); c.lineTo(ix - 13, iy); c.closePath();
+    c.fillStyle = C.accent; c.fill(); c.strokeStyle = C.surface; c.lineWidth = 2; c.stroke();
+    c.font = '700 10px ' + FONT; c.fillStyle = C.surface; c.fillText('IOC', ix, iy + 0.5);
+  }
+
+  function pick(px, py) {
+    let best = null, bd = 12 * 12;
+    for (const d of S.devices) { const dx = X(d.x) - px, dy = Y(d.y) - py, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = { t: 'dev', o: d }; } }
+    if (best) return best;
+    bd = 7 * 7;
+    for (const cam of S.cams) { const dx = X(cam.x) - px, dy = Y(cam.y) - py, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = { t: 'cam', o: cam }; } }
+    if (best) return best;
+    for (const z of S.zones) { const dx = X(z.x) - px, dy = Y(z.y) - py; if (dx * dx + dy * dy < 100) return { t: 'zone', o: z }; }
+    return null;
+  }
+  const CAM_ST = { ok: 'đáp ứng đủ', partial: 'đáp ứng một phần', drop: 'không được phân tích', lost: 'mất thiết bị thu nhận', off: 'đang tắt' };
+  function tipText(h) {
+    if (h.t === 'dev') {
+      const d = h.o, r = d.rt;
+      return d.id + ' · ' + TYPE_MAP[d.type].name + (d.on ? ' · tải ' + n0(r.rho * 100) + '% · ' + r.cams.length + ' camera' + (r.borrowFps > 0.01 ? ' · nhận hộ ' + n1(r.borrowFps) + ' khung/s' : '') : ' · đang tắt');
+    }
+    if (h.t === 'cam') {
+      const cam = h.o;
+      return cam.id + ' · ' + cam.kind + ' · ' + cam.res + ' · ' + CAM_ST[cam.rt.state] + (cam.rt.host ? ' · thu nhận tại ' + cam.rt.host.id + (cam.rt.fo ? ' (dự phòng)' : '') : '');
+    }
+    const z = h.o, cap = z.up ? z.backbone * z.rt.bbF : 0;
+    return 'Khu vực ' + z.name + ' · trục ' + n0(z.rt.traffic * z.rt.s) + ' trên ' + n0(cap) + ' Mbps · bấm để phóng to';
+  }
+  function mapEvents() {
+    const cv = M.cv, tip = $('#tip');
+    const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener('pointerdown', e => { const p = pos(e); M.drag = { x: p[0], y: p[1], ox: M.ox, oy: M.oy, moved: false }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
+    cv.addEventListener('pointermove', e => {
+      const p = pos(e);
+      if (M.drag) {
+        const dx = p[0] - M.drag.x, dy = p[1] - M.drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) M.drag.moved = true;
+        if (M.drag.moved) { M.ox = M.drag.ox + dx; M.oy = M.drag.oy + dy; tip.style.display = 'none'; }
+        return;
+      }
+      const h = pick(p[0], p[1]);
+      if (h) {
+        tip.textContent = tipText(h); tip.style.display = 'block';
+        tip.style.left = Math.min(p[0] + 14, M.W - 290) + 'px'; tip.style.top = Math.max(4, p[1] - 34) + 'px';
+        cv.style.cursor = 'pointer';
+      } else { tip.style.display = 'none'; cv.style.cursor = 'grab'; }
+    });
+    cv.addEventListener('pointerup', e => {
+      const d = M.drag;
+      M.drag = null; cv.style.cursor = 'grab';
+      if (!d || d.moved) return;
+      const p = pos(e), h = pick(p[0], p[1]);
+      if (h) focusOn(h.o.x, h.o.y, h.t === 'zone' ? 3 : 5);
+    });
+    cv.addEventListener('pointercancel', () => { M.drag = null; });
+    cv.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+    cv.addEventListener('wheel', e => { e.preventDefault(); const p = pos(e); zoomAt(p[0], p[1], e.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: false });
+    $('#z-in').onclick = () => zoomAt(M.W / 2, M.H / 2, 1.4);
+    $('#z-out').onclick = () => zoomAt(M.W / 2, M.H / 2, 1 / 1.4);
+    $('#z-fit').onclick = mapFit;
+    if (window.ResizeObserver) new ResizeObserver(mapResize).observe($('#mapwrap'));
+    window.addEventListener('resize', mapResize);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', readColors);
+  }
+
+  /* ---------- biểu đồ SVG nhỏ, có dò giá trị ---------- */
+  function nice(v) {
+    if (!(v > 0)) return 1;
+    const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+    return (m <= 1 ? 1 : m <= 1.5 ? 1.5 : m <= 2 ? 2 : m <= 3 ? 3 : m <= 4 ? 4 : m <= 5 ? 5 : m <= 7.5 ? 7.5 : 10) * p;
+  }
+  function chart(el, o) {
+    const W = el.clientWidth || 320, H = o.h || 150, ml = 40, mr = 10, mt = 8, mb = 20, n = o.x.length;
+    const pw = W - ml - mr, phh = H - mt - mb;
+    let mx = 0;
+    const cum = [];
+    if (o.stacked) {
+      let prev = new Array(n).fill(0);
+      for (const s of o.series) { const cur = s.vals.map((v, i) => prev[i] + Math.max(0, v)); cum.push([prev, cur]); prev = cur; }
+      for (const v of prev) if (v > mx) mx = v;
+    } else for (const s of o.series) for (const v of s.vals) if (v > mx) mx = v;
+    mx = nice(mx * 1.02);
+    const xs = i => ml + (n > 1 ? (i / (n - 1)) * pw : pw), ys = v => mt + phh - (v / mx) * phh;
+    const txt = (x, y, anchor, s) => '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" font-size="10.5" fill="var(--ink-2)" font-family="var(--f-mono)">' + esc(s) + '</text>';
+    let g = '';
+    for (let k = 0; k <= 2; k++) {
+      const v = (mx * k) / 2, y = ys(v);
+      g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)"/>' + txt(ml - 6, y + 3.5, 'end', n0(v));
+    }
+    if (n) {
+      const idx = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [0];
+      idx.forEach((i, j) => { g += txt(xs(i), H - 5, j === 0 ? 'start' : j === idx.length - 1 ? 'end' : 'middle', o.x[i]); });
+    }
+    let marks = '';
+    if (n > 1) {
+      o.series.forEach((s, k) => {
+        let d = 'M';
+        if (o.stacked) {
+          const lo = cum[k][0], hi = cum[k][1];
+          for (let i = 0; i < n; i++) d += (i ? 'L' : '') + xs(i).toFixed(1) + ' ' + ys(hi[i]).toFixed(1);
+          for (let i = n - 1; i >= 0; i--) d += 'L' + xs(i).toFixed(1) + ' ' + ys(lo[i]).toFixed(1);
+          marks += '<path d="' + d + 'Z" fill="' + s.color + '" fill-opacity="0.82" stroke="var(--surface)" stroke-width="1.2" stroke-linejoin="round"/>';
+        } else {
+          for (let i = 0; i < n; i++) d += (i ? 'L' : '') + xs(i).toFixed(1) + ' ' + ys(s.vals[i]).toFixed(1);
+          marks += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+            '<circle cx="' + xs(n - 1) + '" cy="' + ys(s.vals[n - 1]) + '" r="4" fill="' + s.color + '" stroke="var(--surface)" stroke-width="2"/>';
+        }
+      });
+    }
+    el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + esc(o.label) + '">' + g + marks +
+      '<line class="xh" x1="0" x2="0" y1="' + mt + '" y2="' + (mt + phh) + '" stroke="var(--ink-2)" visibility="hidden"/></svg><div class="ctip" hidden></div>';
+    el._c = { o, xs, ml, pw, n, W };
+    if (!el._bound) {
+      el._bound = true;
+      el.addEventListener('pointermove', e => { el._hx = e.clientX - el.getBoundingClientRect().left; chartHover(el); });
+      el.addEventListener('pointerleave', () => { el._hx = null; chartHover(el); });
+    }
+    if (el._hx != null) chartHover(el);
+  }
+  function chartHover(el) {
+    const c = el._c, xh = el.querySelector('.xh'), tip = el.querySelector('.ctip');
+    if (!c || !xh) return;
+    if (el._hx == null || c.n < 2) { xh.setAttribute('visibility', 'hidden'); tip.hidden = true; return; }
+    const scale = c.W / (el.clientWidth || c.W), i = clamp(Math.round(((el._hx * scale - c.ml) / c.pw) * (c.n - 1)), 0, c.n - 1), x = c.xs(i);
+    xh.setAttribute('x1', x); xh.setAttribute('x2', x); xh.setAttribute('visibility', 'visible');
+    tip.innerHTML = esc(c.o.x[i]) + c.o.series.map(s => '<br>' + esc(s.name) + ' <b>' + n0(s.vals[i]) + '</b>').join('');
+    tip.hidden = false;
+    const tw = tip.offsetWidth, px = x / scale;
+    tip.style.left = clamp(px + 10 + tw > el.clientWidth ? px - tw - 10 : px + 10, 0, Math.max(0, el.clientWidth - tw)) + 'px';
+  }
+  const lg = (color, name, val) => '<span><i class="sw8" style="background:' + color + '"></i>' + esc(name) + ' <b>' + val + '</b></span>';
+
+  /* ---------- cột bên: biểu đồ, tình huống, cảnh báo ---------- */
+  function renderSide() {
+    const Hh = S.hist, x = Hh.map(h => hm(h.t)), K = S.kpi;
+    $('#lg-flow').innerHTML = lg('var(--s1)', 'Tại biên', n0(K.local)) + lg('var(--s2)', 'Liên biên', n0(K.peer)) + lg('var(--s3)', 'Đám mây', n0(K.cloud)) + lg('var(--crit)', 'Rớt', n0(K.demand - K.served));
+    chart($('#ch-flow'), { x, stacked: true, label: 'Khung hình phân tích mỗi giây theo nơi xử lý', series: [
+      { name: 'Tại biên', color: 'var(--s1)', vals: Hh.map(h => h.local) }, { name: 'Liên biên', color: 'var(--s2)', vals: Hh.map(h => h.peer) },
+      { name: 'Đám mây', color: 'var(--s3)', vals: Hh.map(h => h.cloud) }, { name: 'Rớt', color: 'var(--crit)', vals: Hh.map(h => h.drop) }] });
+    $('#lg-lat').innerHTML = lg('var(--s1)', 'Trung bình', n0(K.latAvg)) + lg('var(--s2)', 'P95', n0(K.latP95));
+    chart($('#ch-lat'), { x, h: 120, label: 'Độ trễ đầu cuối theo thời gian', series: [
+      { name: 'Trung bình', color: 'var(--s1)', vals: Hh.map(h => h.latAvg) }, { name: 'P95', color: 'var(--s2)', vals: Hh.map(h => h.latP95) }] });
+    const off = S.devices.filter(d => !d.on).length;
+    $('#fx').innerHTML = (S.effects.map(e => '<span class="chip">' + FX_NAME[e.type] + (e.zone ? ' · ' + esc(TB.zoneName(S, e.zone)) : '') + ' · còn ' + n0((e.until - S.clock) / 60) + ' phút</span>').join('') || 'Không có tình huống nào đang chạy.') +
+      (off ? '<span class="chip">' + n0(off) + ' thiết bị đang tắt</span>' : '');
+    $('#feed').innerHTML = S.feed.slice(0, 40).map(f => '<li class="s' + f.sev + '" data-cam="' + esc(f.cam || '') + '"><span class="t">' + hm(f.t) + '</span><b>' + esc(f.title) + '</b>' +
+      '<span class="d">' + esc((f.cam ? f.cam + ' · ' : '') + f.where + (f.path ? ' · xử lý ' + f.path : '')) + '</span></li>').join('') || '<li><span class="t"></span><span>Chưa có cảnh báo. Bấm Chạy mô phỏng.</span></li>';
+  }
+
+  function runScenario(id) {
+    if (id === 'peak') {
+      let t = Math.floor(S.clock / 86400) * 86400 + 17.25 * 3600;
+      if (t <= S.clock) t += 86400;
+      S.clock = t; toast('Đồng hồ mô phỏng đã nhảy tới 17:15');
+    } else if (id === 'restore') { TB.restoreAll(S); toast('Đã khôi phục mọi thiết bị và trục'); }
+    else {
+      const zone = id === 'rain' || id === 'random' ? null : $('#sc-zone').value;
+      const n = TB.addEffect(S, id, zone, SCEN_MIN);
+      toast(SCEN.find(s => s[0] === id)[1] + (zone ? ' tại ' + TB.zoneName(S, zone) : '') + (n ? ': ' + n + ' thiết bị tắt' : '') + ' trong ' + SCEN_MIN + ' phút mô phỏng');
+    }
+    TB.tick(S, true); refresh(true);
+  }
+
+  function newCity(size) {
+    S = TB.generate(Object.assign({ seed: 2026 }, SIZES[size] || SIZES.mid));
+    for (let i = 0; i < 80; i++) TB.tick(S);   /* chạy trước để biểu đồ có lịch sử */
+    $('#sc-zone').innerHTML = S.zones.map(z => '<option value="' + z.id + '">' + esc(z.name) + '</option>').join('');
+    if (M.W) mapFit();
+    refresh(true);
+  }
+
+  $('#btn-run').onclick = () => setRunning(!running);
+  $('#btn-step').onclick = () => { setRunning(false); TB.tick(S); refresh(true); };
+  $('#sel-speed').onchange = e => { speed = +e.target.value; };
+  $('#sel-size').onchange = e => { newCity(e.target.value); toast('Thành phố mới: ' + n0(S.devices.length) + ' thiết bị, ' + n0(S.cams.length) + ' camera'); };
+  $('#btn-reset').onclick = () => { TB.blankRun(S); TB.tick(S, true); refresh(true); toast('Đồng hồ về 06:00 ngày 1, đã xóa lịch sử'); };
+  $('#scen').innerHTML = SCEN.map(s => '<button class="btn sm" type="button" data-sc="' + s[0] + '" title="' + esc(s[2]) + '">' + esc(s[1]) + '</button>').join('');
+  $('#scen').addEventListener('click', e => { const b = e.target.closest('button[data-sc]'); if (b) runScenario(b.dataset.sc); });
+  $('#feed').addEventListener('click', e => {
+    const li = e.target.closest('li[data-cam]'), cam = li && S.cams.find(c => c.id === li.dataset.cam);
+    if (cam) focusOn(cam.x, cam.y, 5);
+  });
+
+  readColors(); mapEvents();
+  newCity('mid');
+  setRunning(running);
+  mapResize(); drawMap(0);   /* first paint without waiting for a frame */
+  requestAnimationFrame(frame);
+  window.__tb = { get S() { return S; } };
+})();
+</script>
+</body>
+</html>
