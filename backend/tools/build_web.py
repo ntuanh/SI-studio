@@ -985,6 +985,38 @@ PROGRESS_CSS = """
 #: Closes the `showMain` wrapper, i.e. the end of the last section. The Visual
 #: and Progress sections go in ahead of it, so they sit after Control like
 #: their nav items do.
+#: The Testbed section: the urban edge testbed (`testbed/index.html`, served at
+#: /testbed), embedded as it is.
+#:
+#: An iframe rather than a port into this page: the testbed is a self-contained
+#: simulator with its own stylesheet and render loop, and is also opened on its
+#: own from `python main.py testbed`. Embedding keeps one copy of it. The frame
+#: is only mounted while the tab is open, so its loop is not running behind the
+#: other tabs; the price is that the city starts over on each visit.
+TESTBED_SECTION = """
+        <!-- ============ TESTBED ============ -->
+        <sc-if value="{{ showTestbed }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:12px; flex-wrap:wrap;">
+            <div>
+              <h1 style="margin:0; font-size:20px; font-weight:800;">Testbed</h1>
+              <p style="margin:4px 0 0; font-size:13px; color:var(--muted); max-width:640px;">A city of edge devices and cameras, simulated in the browser: load, delay and offload to the cloud, under scenarios such as rush hour, rain or a power cut.</p>
+            </div>
+            <a href="/testbed" target="_blank" rel="noopener" style="font-size:12px; font-weight:700; color:var(--edge); text-decoration:none;">Open in its own tab &#8599;</a>
+          </div>
+          <iframe class="tb-frame" src="/testbed" title="Urban edge testbed"></iframe>
+        </sc-if>
+"""
+
+TESTBED_CSS = """
+  /* ---- Testbed tab ---- */
+  .tb-frame {
+    display:block; width:100%; min-height:560px;
+    height:calc(100vh - var(--si-head) - 44px - 74px);
+    border:1px solid var(--border); border-radius:14px; background:#fff;
+  }
+"""
+
+
 SECTIONS_CLOSE = "\n      </sc-if>\n    </main>"
 
 
@@ -1336,16 +1368,20 @@ def _patch_template(
             "stylesheet anchor is missing or ambiguous -- the UI's <style> block "
             "changed; update CSS_ANCHOR"
         )
-    html = html.replace(CSS_ANCHOR, CSS_ANCHOR + "\n" + VISUAL_CSS + PROGRESS_CSS, 1)
+    html = html.replace(
+        CSS_ANCHOR, CSS_ANCHOR + "\n" + VISUAL_CSS + PROGRESS_CSS + TESTBED_CSS, 1
+    )
 
-    # --- the Visual and Progress sections, last of the tabs ---
+    # --- the Visual, Progress and Testbed sections, last of the tabs ---
     if html.count(SECTIONS_CLOSE) != 1:
         raise BuildError(
             "sections anchor is missing or ambiguous -- the UI's tab wrapper "
             "changed; update SECTIONS_CLOSE"
         )
     html = html.replace(
-        SECTIONS_CLOSE, VISUAL_SECTION + PROGRESS_SECTION + SECTIONS_CLOSE, 1
+        SECTIONS_CLOSE,
+        VISUAL_SECTION + PROGRESS_SECTION + TESTBED_SECTION + SECTIONS_CLOSE,
+        1,
     )
 
     # --- live bridge, appended inside the logic script ---

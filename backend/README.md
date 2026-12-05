@@ -176,6 +176,7 @@ authorize by hand.
 | GET | `/export` | inventory back in the UI's export shape (no credentials) |
 | WS | `/ws/stream` | `ssh_status`, `exec_line`, `metrics`, `event` frames |
 | GET | `/`, `/runtime-config.js`, `/{asset}` | the website (no token; see above) |
+| GET | `/testbed` | urban edge testbed: self-contained browser simulator (`testbed/index.html`, no token) |
 
 ### WebSocket envelopes
 

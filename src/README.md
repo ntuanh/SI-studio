@@ -6,6 +6,7 @@ pip install -r backend/requirements.txt      # + torch for Profile
 python main.py                                 # menu
 python main.py visualization path/to/result --case cut6 --window 5 95
 python main.py profile_gflops --repeat 5
+python main.py testbed                         # urban edge testbed, opens in the browser
 ```
 
 ## Adding an option

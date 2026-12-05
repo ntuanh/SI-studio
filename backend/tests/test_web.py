@@ -171,3 +171,13 @@ def test_the_site_needs_no_token(client) -> None:
     """
     for path in ("/", "/runtime-config.js", "/backend-client.js"):
         assert client.get(path).status_code in (200, 503)
+
+
+def test_testbed_is_served_without_a_build_or_token(client) -> None:
+    """The testbed is a committed, self-contained page, not part of web/."""
+    r = client.get("/testbed")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+    assert "Testbed biên đô thị" in r.text
+    # Self-contained: nothing fetched from another origin.
+    assert "https://" not in r.text

@@ -3792,6 +3792,7 @@
       var navProto = ((R.navItems || [])[0] || {}).style || {};
       R.showVisual = st.active === 'visual';
       R.showProgress = st.active === 'progress';
+      R.showTestbed = st.active === 'testbed';
       var progRun = (st.prog || {}).run;
       R.navItems = (R.navItems || []).concat([{
         key: 'visual',
@@ -3822,6 +3823,20 @@
           background: R.showProgress ? 'var(--surface)' : 'transparent',
           color: R.showProgress ? 'var(--ink)' : 'var(--muted)',
           boxShadow: R.showProgress ? 'inset 3px 0 0 var(--alert)' : 'none'
+        })
+      }, {
+        /* Testbed, the urban edge simulator, embedded from /testbed. Teal like
+         * Stages: both are about edge devices, the one being configured here
+         * and the city-sized fleet being simulated there. */
+        key: 'testbed',
+        label: 'Testbed',
+        color: 'var(--edge)',
+        badge: '',
+        onClick: function () { self.setState({ active: 'testbed', detailId: null }); },
+        style: Object.assign({}, navProto, {
+          background: R.showTestbed ? 'var(--surface)' : 'transparent',
+          color: R.showTestbed ? 'var(--ink)' : 'var(--muted)',
+          boxShadow: R.showTestbed ? 'inset 3px 0 0 var(--edge)' : 'none'
         })
       }]);
 
