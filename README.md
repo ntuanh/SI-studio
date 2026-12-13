@@ -288,6 +288,277 @@ be read, but its charts cannot be redrawn.
 > sed -i 's/^\(  password: \).*$/\1"REDACTED"/' backend/reports/*/logs/config.yaml
 > ```
 
+## Contributing, step by step
+
+Want to improve SI-studio? This guide takes you from nothing to a change
+merged into the project, one step at a time. You don't need to know the
+project beforehand.
+
+**You need:** [git](https://git-scm.com/downloads),
+[Python 3.12](https://www.python.org/downloads/) and a
+[GitHub account](https://github.com/signup). You don't need lab machines or
+RabbitMQ: everything here runs on your own computer.
+
+**Example used throughout:** adding a chart to the **Visual** tab. For
+another tab, replace `visual` with that tab's name, and `my-latency-chart`
+with a short name for your change.
+
+### Words used here
+
+| Word | Meaning |
+|---|---|
+| **fork** | your own copy of this project on GitHub |
+| **clone** | a copy of a GitHub project on your computer |
+| **branch** | one line of work. Each tab has one, and you make your own for your change |
+| **commit** | a saved snapshot of your changes, with a message saying what changed |
+| **push** | send your commits from your computer to GitHub |
+| **pull request (PR)** | a request on GitHub to merge your branch into the project. It is reviewed there |
+| **CI** | an automatic check that builds the app and runs the tests on every pull request |
+
+### The short version
+
+If you already know git and GitHub, this is the whole guide:
+
+```bash
+# First fork https://github.com/ntuanh/SI-studio on GitHub
+git clone https://github.com/<you>/SI-studio.git && cd SI-studio
+git remote add upstream https://github.com/ntuanh/SI-studio.git && git fetch upstream
+git switch -c my-latency-chart upstream/feature/visual      # start from the tab's branch
+
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+cp .env.example .env && python tools/build_web.py
+uvicorn app.main:app --reload --port 8000                    # open http://127.0.0.1:8000
+
+# ... change the code, add a test ...
+python -m pytest -q
+git add <files> && git commit -m "Chart each frame's latency in the Visual tab"
+git push -u origin my-latency-chart
+# Open a pull request into ntuanh/SI-studio, base branch feature/visual
+```
+
+Otherwise, read on: every step is explained below.
+
+### How the branches work
+
+Each tab of the app has its own branch, and `main` is the version people
+run. You start your work from the branch of the tab you are changing, and
+send it back to that same branch. When a tab's work is ready, the
+maintainer merges that branch into `main`.
+
+```
+ntuanh/SI-studio (the original)               you/SI-studio (your fork)
+  main
+   ├─ feature/stages
+   ├─ feature/visual  ◀── pull request ───  my-latency-chart  (your branch)
+   └─ …                                         ▲
+                                                │ git push
+                                          your computer
+```
+
+### Step 1: pick your branch
+
+Find the tab your change is about. Code paths are inside `backend/`, except
+`src/`, which is at the top of the project. Test files are in
+`backend/tests/`.
+
+| Tab | Branch | Main code | Tests to run |
+|---|---|---|---|
+| **Stages**: devices, ⟳ measure | `feature/stages` | `app/routers/devices.py`, `app/services/measure.py` | `test_measure.py`, `test_ui_measure.py` |
+| **Pipeline**: the cut, model shards, agents | `feature/pipeline` | `tools/split_model.py`, `agent/` | `test_codec.py` |
+| **Config**: batch, balancing, the knobs | `feature/config` | `app/routers/clusters.py` (`/config`), `app/services/topology.py` | `test_api.py` |
+| **Clusters**: which machines work together | `feature/clusters` | `app/routers/clusters.py`, `app/services/topology.py` | `test_api.py` |
+| **Simulation**: predicted speed, live runs | `feature/simulation` | `app/inference/`, `app/routers/run.py` | `test_simulation.py`, `test_api.py` |
+| **Control**: SSH, commands, files | `feature/control` | `app/routers/control.py`, `app/routers/server.py`, `app/ssh/` | `test_gateway.py`, `test_files.py`, `test_presets.py`, `test_server_config.py` |
+| **Visual**: charts from a finished run | `feature/visual` | `app/reports/`, `app/routers/reports.py`, `src/visualization.py` | `test_reports.py`, `test_runlog.py` |
+| **Progress**: a queue of projects | `feature/progress` | `app/services/autorun.py`, `autorun/` | `test_autorun.py`, `test_ui_progress.py` |
+| **Testbed**: the city simulator | `feature/testbed` | `testbed/index.html`, `src/testbed.py` | `test_web.py` |
+| **Anything else**: a bug across tabs, docs, tooling | `main` | | all of them |
+
+What you see on screen, for every tab, comes from three files:
+`split-inference-pipeline.html`, `backend/ui/live-patch.js` and
+`backend/tools/build_web.py`.
+
+### Step 2: fork and clone
+
+1. Open <https://github.com/ntuanh/SI-studio> and click **Fork** (top
+   right), then **Create fork**. You now have your own copy at
+   `github.com/<you>/SI-studio`, where `<you>` is your GitHub username.
+2. Download your copy, and connect it to the original:
+
+```bash
+git clone https://github.com/<you>/SI-studio.git
+cd SI-studio
+git remote add upstream https://github.com/ntuanh/SI-studio.git
+git fetch upstream
+```
+
+Your clone now knows two places on GitHub. `origin` is your fork: you push
+there. `upstream` is the original: you only read from it.
+
+### Step 3: make a branch for your work
+
+Start from the tab's branch:
+
+```bash
+git switch -c my-latency-chart upstream/feature/visual
+```
+
+This makes a new branch, `my-latency-chart`, holding everything in
+`feature/visual`. With git older than 2.23, write
+`git checkout -b my-latency-chart upstream/feature/visual` instead.
+
+Use one branch for one change. For your next change, come back to this step
+and make a new branch.
+
+### Step 4: install and run the app
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+cp .env.example .env
+python tools/build_web.py
+uvicorn app.main:app --reload --port 8000
+```
+
+On Windows (PowerShell), three lines differ:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+copy .env.example .env
+```
+
+Open <http://127.0.0.1:8000>: you should see the app. Keep this terminal
+running, and use a second one for the commands below. In every new
+terminal, run `source .venv/bin/activate` from `backend/` again (Windows:
+`.venv\Scripts\Activate.ps1`).
+
+- **When you change Python:** `--reload` restarts the server for you.
+- **When you change the screen:** run `python tools/build_web.py` again and
+  reload the page.
+
+### Step 5: make your change
+
+- **Edit the screen in its three source files.** Those are
+  `split-inference-pipeline.html`, `ui/live-patch.js` and
+  `tools/build_web.py`. Never edit `backend/web/`: the build writes it, and
+  overwrites it every time.
+- **Keep the simulator's two copies in step.** If you change how the
+  simulator calculates, the browser's formulas and
+  `app/inference/simulation.py` must change together. See "Parity with the UI
+  simulator" in [`backend/README.md`](backend/README.md).
+- **Add or update a test** that shows your change works, in the test file
+  Step 1 names for your tab.
+
+### Step 6: test
+
+From `backend/`:
+
+```bash
+python -m pytest -q tests/test_reports.py tests/test_runlog.py   # your tab's tests, from Step 1
+python -m pytest -q                                              # everything (about 10 minutes)
+```
+
+Run your tab's tests while you work. Run everything once, before you push.
+Everything should pass. The few tests that need RabbitMQ are skipped by
+themselves.
+
+### Step 7: commit
+
+Still from `backend/`:
+
+```bash
+git status                                    # see what you changed
+git add app/reports/charts.py tests/test_reports.py
+git commit -m "Chart each frame's latency in the Visual tab"
+```
+
+Write the message as one sentence that starts with a verb and says what
+changes for the person using the app.
+
+**Never commit a password.** The project is public. That rules out `.env`,
+`hosts.txt`, `controller/`, SSH keys, and a report's `logs/config.yaml` that
+still holds the broker password. Add files by name, as above, rather than
+everything at once, and you won't commit one by accident.
+
+### Step 8: push and open a pull request
+
+```bash
+git push -u origin my-latency-chart
+```
+
+Open your fork on GitHub. A yellow bar with a **Compare & pull request**
+button appears: click it, and set the two sides:
+
+- **base repository:** `ntuanh/SI-studio`, **base:** `feature/visual`. This
+  is the tab's branch, not `main`.
+- **head repository:** `<you>/SI-studio`, **compare:** `my-latency-chart`
+
+Say what you changed and why, tick the checklist, and click **Create pull
+request**.
+
+- **No yellow bar?** Open <https://github.com/ntuanh/SI-studio/compare>,
+  click **compare across forks**, and pick the same four values.
+- **With the [GitHub CLI](https://cli.github.com/)**, it is one line:
+  `gh pr create --repo ntuanh/SI-studio --base feature/visual`.
+
+### Step 9: review
+
+CI builds the app and runs every test on your pull request: wait for its
+green tick. On your first pull request, a maintainer has to approve the run
+before it starts.
+
+If you are asked for changes, make them, commit, and `git push` again. The
+pull request updates by itself.
+
+### Step 10: if the tab's branch moved while you worked
+
+Bring the new work into your branch:
+
+```bash
+git fetch upstream
+git merge upstream/feature/visual
+git push
+```
+
+If git reports a conflict, open each file it names:
+1. Find the conflicting lines, between `<<<<<<<` and `>>>>>>>`.
+2. Keep the right lines and delete the markers.
+3. Run `git add <file>`.
+
+When every file is done, run `git commit` and `git push`.
+
+### After the merge
+
+Your change is now in `feature/visual`. It reaches `main` the next time the
+maintainer merges that branch. You can delete your branch on GitHub (the
+pull request page has a button). For your next change, run
+`git fetch upstream` and go back to Step 3.
+
+### When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The page says **The UI has not been built yet** | Run `python tools/build_web.py` in `backend/`, then reload. |
+| `build_web.py` stops with **anchor is missing or ambiguous** | Your edit to `split-inference-pipeline.html` changed markup the build looks for. Update the anchor the message names, in `tools/build_web.py`. |
+| `No module named app` when testing | Run the tests from `backend/`, and as `python -m pytest`, not `pytest`. |
+| `async def functions are not natively supported` | The test tools are missing: `pip install -r requirements-dev.txt`. |
+| `Address already in use` | Something else is on port 8000. Stop it, or use `--port 8001` and open that port. |
+| `python3` not found (Windows) | Use `python`, or `py`. |
+| `running scripts is disabled on this system` (Windows) | Allow local scripts once, then activate again: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
+| Your pull request lists commits that aren't yours | Its base branch is wrong. Click **Edit** next to the pull request's title, and pick the tab's branch. |
+| CI has not started | On a first pull request, a maintainer has to approve the run. Leave a comment if it waits long. |
+
+Still stuck? Open an issue at <https://github.com/ntuanh/SI-studio/issues>,
+with what you ran and what you saw.
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the rules every pull request is held
+to, and how maintainers merge a tab into `main`.
+
 ## Where to go next
 
 | | |
@@ -295,4 +566,5 @@ be read, but its charts cannot be redrawn.
 | [`guides/deploy.md`](guides/deploy.md) | Putting this on another machine |
 | [`backend/README.md`](backend/README.md) | The API, the SSH layer, running real inference |
 | [`guides/visual_guide.md`](guides/visual_guide.md) | How the charts are drawn |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branches, commits, and what to run before a pull request |
+| [Contributing, step by step](#contributing-step-by-step) | Fork, change one tab, send it back |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | The rules for every pull request, and how a tab reaches `main` |
