@@ -1,6 +1,6 @@
 # SI-studio
 
-[![CI](https://github.com/ntuanh/SI-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/ntuanh/SI-studio/actions/workflows/ci.yml)
+[![CI](https://github.com/ntuanh/SI-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ntuanh/SI-studio/actions/workflows/ci.yml)
 
 Distributed AI inference — simulate & visualize.
 
