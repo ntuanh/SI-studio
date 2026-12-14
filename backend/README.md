@@ -919,7 +919,7 @@ one directory up.
 ## Tests
 
 ```bash
-pip install pytest pytest-asyncio httpx numpy quickjs
+pip install -r requirements-dev.txt        # pytest, pytest-asyncio, httpx, numpy, quickjs
 pytest -q                                  # hermetic; no broker, no network
 pytest tests/test_broker_integration.py    # +7, needs RabbitMQ (else skipped)
 ```
